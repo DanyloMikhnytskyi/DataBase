@@ -1,0 +1,42 @@
+{
+  "name": "tgtg-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Too Good To Go clone monorepo (Expo React Native, Next.js API, Prisma ORM)",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:all": "npm run dev --workspaces --if-present",
+    "dev:web": "npm run dev --workspace=@tgtg/web-api",
+    "dev:mobile": "cd apps/mobile && npx expo start",
+    "build": "npm run build --workspaces --if-present",
+    "db:generate": "prisma generate --schema packages/database/prisma/schema.prisma",
+    "db:deploy": "prisma migrate deploy --schema packages/database/prisma/schema.prisma",
+    "db:push": "prisma db push --schema packages/database/prisma/schema.prisma",
+    "db:migrate": "prisma migrate dev --schema packages/database/prisma/schema.prisma",
+    "db:studio": "prisma studio --schema packages/database/prisma/schema.prisma",
+    "db:test": "bash packages/database/sql/tests/run.sh",
+    "test:api": "node apps/web-api/scripts/api-test.mjs",
+    "db:seed": "tsx packages/database/prisma/seed.ts",
+    "lint": "npm run lint --workspaces --if-present",
+    "clean": "rm -rf node_modules apps/*/node_modules packages/*/node_modules apps/*/.next apps/*/.expo"
+  },
+  "keywords": [
+    "too-good-to-go",
+    "food-waste",
+    "monorepo",
+    "nextjs",
+    "expo",
+    "react-native",
+    "prisma",
+    "nativewind"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "prettier": "^3.3.3",
+    "typescript": "^5.5.4"
+  }
+}

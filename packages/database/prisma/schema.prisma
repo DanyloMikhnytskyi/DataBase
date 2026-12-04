@@ -1,0 +1,185 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum UserRole {
+  CUSTOMER
+  STORE_OWNER
+  ADMIN
+}
+
+enum StoreCategory {
+  BAKERY
+  RESTAURANT
+  SUPERMARKET
+  CAFE
+}
+
+enum OrderStatus {
+  RESERVED
+  PAID
+  COLLECTED
+  CANCELLED
+}
+
+// Імітація оплати: реальних карток не зберігаємо, лише факт і спосіб оплати
+enum PaymentMethod {
+  CARD
+  APPLE_PAY
+  GOOGLE_PAY
+}
+
+enum PaymentStatus {
+  SUCCEEDED // оплату проведено (замовлення стає PAID)
+  REFUNDED // замовлення скасовано після оплати, кошти повернуто
+}
+
+// ==========================================
+// MODELS
+// ==========================================
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String?
+  name         String
+  phone        String?
+  role         UserRole @default(CUSTOMER)
+
+  // Координати користувача для визначення найближчих магазинів
+  latitude  Float?
+  longitude Float?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Зв'язки
+  orders    Order[]
+  favorites Favorite[]
+  stores    Store[]    @relation("StoreOwner")
+
+  @@index([role])
+}
+
+model Store {
+  id          String        @id @default(cuid())
+  name        String
+  description String?
+  logoUrl     String?
+  coverUrl    String?
+  address     String
+  latitude    Float
+  longitude   Float
+  rating      Float         @default(5.0)
+  category    StoreCategory
+
+  // Власник магазину
+  ownerId String
+  owner   User   @relation("StoreOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Зв'язки
+  surpriseBags SurpriseBag[]
+  favorites    Favorite[]
+
+  @@index([category])
+  @@index([latitude, longitude])
+  @@index([ownerId])
+}
+
+model SurpriseBag {
+  id      String @id @default(cuid())
+  storeId String
+  store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  title             String // наприклад "Сюрприз-пакет: Свіжа випічка"
+  description       String? // деталі або опис можливого вмісту
+  originalPrice     Decimal @db.Decimal(10, 2)
+  discountedPrice   Decimal @db.Decimal(10, 2)
+  quantityAvailable Int     @default(0)
+
+  // Вікно видачі замовлення
+  pickupStartTime DateTime
+  pickupEndTime   DateTime
+
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Зв'язки
+  orders Order[]
+
+  @@index([storeId])
+  @@index([isActive, pickupEndTime])
+}
+
+model Order {
+  id String @id @default(cuid())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  bagId String
+  bag   SurpriseBag @relation(fields: [bagId], references: [id], onDelete: Restrict)
+
+  quantity   Int         @default(1)
+  totalPrice Decimal     @db.Decimal(10, 2)
+  status     OrderStatus @default(RESERVED)
+
+  // Код видачі (напр. TGTG-7KQ2XM), який клієнт показує в закладі.
+  // @unique сам створює унікальний індекс, тому окремий @@index не потрібен.
+  pickupCode String @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Оплата (1:1); відсутня, поки замовлення лише зарезервоване
+  payment Payment?
+
+  @@index([userId])
+  @@index([bagId])
+  @@index([status])
+}
+
+model Payment {
+  id String @id @default(cuid())
+
+  // 1:1 — одне замовлення має не більше однієї оплати (UNIQUE на orderId)
+  orderId String @unique
+  // Restrict: фінансовий запис не можна випадково видалити разом із замовленням
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  amount Decimal       @db.Decimal(10, 2)
+  method PaymentMethod
+  status PaymentStatus @default(SUCCEEDED)
+
+  paidAt     DateTime  @default(now())
+  refundedAt DateTime?
+}
+
+model Favorite {
+  id      String @id @default(cuid())
+  userId  String
+  storeId String
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, storeId])
+  @@index([userId])
+  @@index([storeId])
+}
