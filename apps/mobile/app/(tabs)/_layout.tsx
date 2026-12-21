@@ -39,7 +39,7 @@ export default function TabLayout() {
               <Ionicons
                 name={focused ? 'compass' : 'compass-outline'}
                 size={24}
-                color={color}
+                color={color as string}
               />
             ),
           }}
@@ -53,7 +53,7 @@ export default function TabLayout() {
               <Ionicons
                 name={focused ? 'map' : 'map-outline'}
                 size={23}
-                color={color}
+                color={color as string}
               />
             ),
           }}
@@ -67,7 +67,7 @@ export default function TabLayout() {
               <Ionicons
                 name={focused ? 'heart' : 'heart-outline'}
                 size={24}
-                color={color}
+                color={color as string}
               />
             ),
           }}
@@ -81,7 +81,7 @@ export default function TabLayout() {
               <Ionicons
                 name={focused ? 'person' : 'person-outline'}
                 size={23}
-                color={color}
+                color={color as string}
               />
             ),
           }}
