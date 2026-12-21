@@ -10,6 +10,23 @@ import { hashPassword } from '../src/password';
 
 const prisma = new PrismaClient();
 
+// Сьогоднішня дата з вказаним часом за Варшавою (Europe/Warsaw), як момент часу UTC.
+// Зсув (+1 взимку, +2 влітку) беремо з Intl, щоб не залежати від часового поясу комп'ютера.
+function warsawToday(hours: number, minutes: number): Date {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Warsaw',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZoneName: 'longOffset',
+  }).formatToParts(new Date());
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  const offset = get('timeZoneName').replace('GMT', '') || '+00:00';
+  const hh = String(hours).padStart(2, '0');
+  const mm = String(minutes).padStart(2, '0');
+  return new Date(`${get('year')}-${get('month')}-${get('day')}T${hh}:${mm}:00${offset}`);
+}
+
 async function main() {
   console.log('🌱 Початок наповнення бази даних тестовими даними...');
 
@@ -174,6 +191,47 @@ async function main() {
     },
   });
 
+  // Заклад, з якого демо-клієнт уже купив пакет (історія + обране одночасно).
+  // Вікно видачі — сьогодні 13:00–22:30 за часом Варшави.
+  const sushiPickupStart = warsawToday(13, 0);
+  const sushiPickupEnd = warsawToday(22, 30);
+
+  const store4 = await prisma.store.create({
+    data: {
+      id: 'str_sushi_1',
+      name: 'Sushi HUB - Sokolnicza',
+      description:
+        'Sushi bar przy Sokolniczej. Jeśli nie możesz nas znaleźć - zadzwoń proszę pod numer 790 307 309. ' +
+        'Czas odbioru paczki może być nieco wydłużony, prosimy o cierpliwość 😊',
+      logoUrl: 'https://images.unsplash.com/photo-1579871494447-9811cf80d66c?auto=format&fit=crop&w=300&q=80',
+      coverUrl: 'https://images.unsplash.com/photo-1553621042-f6e147245754?auto=format&fit=crop&w=1000&q=80',
+      address: 'Sokolnicza 7/17, 53-671 Wrocław',
+      latitude: 51.1135,
+      longitude: 17.0205,
+      rating: 4.9,
+      category: StoreCategory.RESTAURANT,
+      ownerId: ownerUser.id,
+      surpriseBags: {
+        create: [
+          {
+            // Було 5 пакетів, один уже видано демо-клієнту -> залишок 4
+            id: 'bag_sushi_philadelphia',
+            title: 'Zestaw Philadelphia 26 szt.',
+            description:
+              'Philadelphia łosoś lub tuńczyk surowy 8 szt., Philadelphia łosoś lub tuńczyk grillowany 8 szt., ' +
+              'futomak Philadelphia łosoś lub tuńczyk 10 szt.',
+            originalPrice: 225.0,
+            discountedPrice: 74.3,
+            quantityAvailable: 4,
+            pickupStartTime: sushiPickupStart,
+            pickupEndTime: sushiPickupEnd,
+            isActive: true,
+          },
+        ],
+      },
+    },
+  });
+
   console.log('✅ Створено магазини та сюрприз-пакети');
 
   // 3. Улюблені заклади
@@ -181,6 +239,12 @@ async function main() {
     data: {
       userId: customerUser.id,
       storeId: store1.id,
+    },
+  });
+  await prisma.favorite.create({
+    data: {
+      userId: customerUser.id,
+      storeId: store4.id,
     },
   });
 
@@ -228,6 +292,32 @@ async function main() {
       method: PaymentMethod.APPLE_PAY,
       status: PaymentStatus.SUCCEEDED,
       paidAt: at(-29),
+    },
+  });
+
+  // 4.3. COLLECTED сьогодні — пакет Sushi HUB (заклад водночас в обраному)
+  // Замовлення зроблене о 13:30, якщо цей час уже минув, інакше — 5 хвилин тому
+  const sushiOrderedAt = new Date(
+    Math.min(sushiPickupStart.getTime() + 30 * 60 * 1000, now.getTime() - 5 * 60 * 1000)
+  );
+  const sushiOrder = await prisma.order.create({
+    data: {
+      userId: customerUser.id,
+      bagId: 'bag_sushi_philadelphia',
+      quantity: 1,
+      totalPrice: 74.3,
+      status: OrderStatus.COLLECTED,
+      pickupCode: 'TGTG-8SHB26',
+      createdAt: sushiOrderedAt,
+    },
+  });
+  await prisma.payment.create({
+    data: {
+      orderId: sushiOrder.id,
+      amount: 74.3,
+      method: PaymentMethod.CARD,
+      status: PaymentStatus.SUCCEEDED,
+      paidAt: sushiOrderedAt,
     },
   });
 
