@@ -147,11 +147,25 @@ async function main() {
       const active = await api('GET', '/api/orders/active', { token });
       check('замовлення є серед активних', isOk(active) && active.body.data.some((o) => o.id === orderId), show(active));
 
+      const activeOrder = active.body?.data?.find((o) => o.id === orderId);
+      check('активне PAID-замовлення: collectedAt = null', activeOrder?.collectedAt === null, show(active));
+
       const all = await api('GET', '/api/orders', { token });
       check('замовлення є в історії', isOk(all) && all.body.data.some((o) => o.id === orderId), show(all));
 
+      const history = all.body?.data ?? [];
+      const collectedOrders = history.filter((o) => o.status === 'COLLECTED');
+      // length > 0: без виданих замовлень every() був би істинним «на порожньому місці»
+      const collectedOk =
+        collectedOrders.length > 0 &&
+        collectedOrders.every((o) => o.collectedAt && new Date(o.collectedAt) >= new Date(o.createdAt));
+      const othersNull = history.filter((o) => o.status !== 'COLLECTED').every((o) => o.collectedAt === null);
+      check('в історії: COLLECTED мають collectedAt >= createdAt', collectedOk, show(all));
+      check('в історії: решта мають collectedAt = null', othersNull, show(all));
+
       const cancel = await api('POST', `/api/orders/${orderId}/cancel`, { token });
       check('скасування -> 200, статус CANCELLED', isOk(cancel) && cancel.body.data.status === 'CANCELLED', show(cancel));
+      check('після скасування collectedAt = null', cancel.body?.data?.collectedAt === null, show(cancel));
 
       const stockAfterCancel = await bagStock(token, bag.id);
       check(`залишок повернувся (${stockAfterCancel} = ${startStock})`, stockAfterCancel === startStock);

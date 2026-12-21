@@ -60,6 +60,8 @@ export interface ActiveOrder {
     discountedPrice: number;
   };
   createdAt: string;
+  /** Момент видачі; лише для COLLECTED, інакше null */
+  collectedAt?: string | null;
   payment?: PaymentInfo | null;
 }
 
@@ -94,21 +96,11 @@ export type CreatedOrder = ActiveOrder;
 export interface OrderStatusResult {
   id: string;
   status: OrderStatus;
+  collectedAt?: string | null;
 }
 
-// Елемент історії GET /api/orders
-export interface OrderHistoryItem {
-  id: string;
-  status: OrderStatus;
-  quantity: number;
-  totalPrice: number;
-  savedAmount: number;
-  pickupCode: string;
-  createdAt: string;
-  store: { id: string; name: string; logoUrl: string | null };
-  bag: { id: string; title: string };
-  payment: PaymentInfo | null;
-}
+// Елемент історії GET /api/orders: той самий повний DTO + зекономлена сума
+export type OrderHistoryItem = ActiveOrder & { savedAmount: number };
 
 export interface FavoriteItem {
   storeId: string;

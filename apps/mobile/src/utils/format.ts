@@ -31,6 +31,18 @@ export const formatPickupWindow = (startIso: string, endIso: string, lang: Lang)
 export const formatSlashWindow = (startIso: string, endIso: string) =>
   `${formatDaySlash(startIso)}, ${formatTime(startIso)} - ${formatTime(endIso)}`;
 
+const MONTHS: Record<Lang, string[]> = {
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  pl: ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'],
+};
+/** "21 Dec 2026" / "21 gru 2026" (без Intl, день без нуля) */
+export const formatDateLong = (iso: string, lang: Lang): string => {
+  const d = new Date(iso);
+  return `${d.getDate()} ${MONTHS[lang][d.getMonth()]} ${d.getFullYear()}`;
+};
+/** "19:30 - 21:50" */
+export const timeRange = (startIso: string, endIso: string) => `${formatTime(startIso)} - ${formatTime(endIso)}`;
+
 /** en: "74,30 PLN", pl: "74,30 zł" */
 export const formatPrice = (value: number | string | null | undefined, lang: Lang): string => {
   const n = Number(value ?? 0);
@@ -50,6 +62,8 @@ export function useFormat() {
       price: (v: number | string | null | undefined) => formatPrice(v, lang),
       pickupWindow: (s: string, e: string) => formatPickupWindow(s, e, lang),
       slashWindow: formatSlashWindow,
+      dateLong: (iso: string) => formatDateLong(iso, lang),
+      timeRange,
       status: (s: string) => statusLabel(s, lang),
       time: formatTime,
       date: formatDate,

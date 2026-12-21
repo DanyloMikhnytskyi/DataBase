@@ -297,10 +297,20 @@ async function main() {
     status: OrderStatus,
     pickupCode: string,
     createdAt: Date,
-    method: PaymentMethod
+    method: PaymentMethod,
+    collectedAt?: Date // момент видачі для минулих замовлень (зберігається в updatedAt)
   ) {
     const order = await prisma.order.create({
-      data: { userId: customerUser.id, bagId, quantity: 1, totalPrice: price, status, pickupCode, createdAt },
+      data: {
+        userId: customerUser.id,
+        bagId,
+        quantity: 1,
+        totalPrice: price,
+        status,
+        pickupCode,
+        createdAt,
+        updatedAt: collectedAt,
+      },
     });
     await prisma.payment.create({
       data: {
@@ -321,10 +331,10 @@ async function main() {
   await createOrder('bag_sushi_philadelphia', 74.3, OrderStatus.PAID, '3CXEASB36XDK0', sushiOrderedAt, PaymentMethod.CARD);
 
   // 4.2. COLLECTED — історія замовлень (по одному на заклад, у кожному минулий пакет)
-  await createOrder('bag_sushi_lunch', 48.7, OrderStatus.COLLECTED, '7KQ2XMH4RT9WB', at(-51), PaymentMethod.CARD);
-  await createOrder('bag_bakery_yesterday', 14.0, OrderStatus.COLLECTED, '2MXE8RV5NJ3PA', at(-30), PaymentMethod.APPLE_PAY);
-  await createOrder('bag_supermarket_past', 20.0, OrderStatus.COLLECTED, '9HDW4CK6QZ2LS', at(-72), PaymentMethod.CARD);
-  await createOrder('bag_cafe_past', 18.0, OrderStatus.COLLECTED, '5TPB8YG3MF7EU', at(-144), PaymentMethod.APPLE_PAY);
+  await createOrder('bag_sushi_lunch', 48.7, OrderStatus.COLLECTED, '7KQ2XMH4RT9WB', at(-51), PaymentMethod.CARD, at(-49.5));
+  await createOrder('bag_bakery_yesterday', 14.0, OrderStatus.COLLECTED, '2MXE8RV5NJ3PA', at(-30), PaymentMethod.APPLE_PAY, at(-25));
+  await createOrder('bag_supermarket_past', 20.0, OrderStatus.COLLECTED, '9HDW4CK6QZ2LS', at(-72), PaymentMethod.CARD, at(-71.5));
+  await createOrder('bag_cafe_past', 18.0, OrderStatus.COLLECTED, '5TPB8YG3MF7EU', at(-144), PaymentMethod.APPLE_PAY, at(-143.5));
 
   console.log('✅ Створено улюблені, оплачене та видані замовлення');
   console.log('🎉 Наповнення успішно завершено!');

@@ -74,6 +74,7 @@ function RootStack() {
   return (
     <Stack
       screenOptions={{
+        contentStyle: { backgroundColor: colors.pageBg },
         headerStyle: { backgroundColor: colors.teal },
         headerTintColor: colors.white,
         headerTitleStyle: { fontFamily: fonts.bold },
@@ -85,10 +86,8 @@ function RootStack() {
         name="store/[id]"
         options={{ title: t('nav.storeDetails'), headerBackTitle: t('common.back') }}
       />
-      <Stack.Screen
-        name="order/[id]"
-        options={{ title: t('nav.yourOrder'), headerBackTitle: t('common.back') }}
-      />
+      {/* Власна шапка на самому екрані (потрібна шторці, що накриває весь екран) */}
+      <Stack.Screen name="order/[id]" options={{ headerShown: false }} />
     </Stack>
   );
 }

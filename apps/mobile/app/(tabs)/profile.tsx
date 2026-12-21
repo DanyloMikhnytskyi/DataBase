@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   Share,
 } from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../src/context/AuthContext';
@@ -17,7 +18,6 @@ import { useFormat } from '../../src/utils/format';
 import { useLang, useT, LANGS, type Lang } from '../../src/i18n';
 import { StoreAvatar } from '../../src/components/StoreAvatar';
 import { useActiveOrder } from '../../src/context/ActiveOrderContext';
-import { CollectOrderSheet } from '../../src/components/CollectOrderSheet';
 import { colors, fonts, font, type, layout, cardStyle, cardShadow, tileStyle, pillOutline } from '../../src/theme';
 import type { OrderHistoryItem } from '../../src/types';
 
@@ -36,7 +36,20 @@ export default function ProfileScreen() {
   const t = useT();
   const fmt = useFormat();
   const [showAll, setShowAll] = useState(false);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const router = useRouter();
+
+  // Захист від подвійного тапу: замок знімається, коли профіль знову в фокусі
+  const navigating = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      navigating.current = false;
+    }, [])
+  );
+  const openOrder = (orderId: string, collect?: boolean) => {
+    if (navigating.current) return;
+    navigating.current = true;
+    router.push({ pathname: '/order/[id]', params: collect ? { id: orderId, collect: '1' } : { id: orderId } });
+  };
 
   // Кнопка-шестерня прокручує екран до розділу налаштувань
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -121,7 +134,7 @@ export default function ProfileScreen() {
             <TouchableOpacity
               style={styles.collectButton}
               activeOpacity={0.85}
-              onPress={() => setSheetOpen(true)}
+              onPress={() => openOrder(pendingOrder.id, pendingOrder.status === 'PAID')}
             >
               <Text style={type.buttonLabel}>{t('profile.tapToCollect')}</Text>
             </TouchableOpacity>
@@ -134,7 +147,7 @@ export default function ProfileScreen() {
           </View>
         )}
         {visiblePast.map((item) => (
-          <OrderCard key={item.id} item={item} />
+          <OrderCard key={item.id} item={item} onPress={() => openOrder(item.id)} />
         ))}
 
         {/* Банер «запроси друга» */}
@@ -160,12 +173,6 @@ export default function ProfileScreen() {
 
         <View style={{ height: 100 }} />
       </ScrollView>
-
-      <CollectOrderSheet
-        visible={sheetOpen}
-        order={pendingOrder}
-        onClose={() => setSheetOpen(false)}
-      />
     </SafeAreaView>
   );
 }
@@ -226,10 +233,10 @@ function StatTile({ value, label }: { value: string; label: string }) {
   );
 }
 
-function OrderCard({ item }: { item: OrderHistoryItem }) {
+function OrderCard({ item, onPress }: { item: OrderHistoryItem; onPress: () => void }) {
   const fmt = useFormat();
   return (
-    <View style={styles.orderCard}>
+    <TouchableOpacity style={styles.orderCard} activeOpacity={0.8} onPress={onPress} accessibilityRole="button">
       <View style={styles.cardRow}>
         <StoreAvatar name={item.store.name} logoUrl={item.store.logoUrl} size={layout.avatarMd} />
         <View style={styles.orderInfo}>
@@ -237,11 +244,11 @@ function OrderCard({ item }: { item: OrderHistoryItem }) {
             {item.store.name}
           </Text>
           <Text style={[type.cardBody, styles.orderLine, { color: colors.grey }]}>
-            {fmt.status(item.status)} {fmt.date(item.createdAt)}
+            {fmt.status(item.status)} {fmt.date(item.collectedAt ?? item.createdAt)}
           </Text>
         </View>
       </View>
-    </View>
+    </TouchableOpacity>
   );
 }
 
@@ -307,8 +314,8 @@ function MenuRow({
 }
 
 const VOUCHER_GREEN = '#0E3B2E';
-const VOUCHER_SKY = '#DCE7EA';
-const VOUCHER_SKY_LIGHT = '#EAF1F2';
+const VOUCHER_SKY = '#DBE9F0';
+const VOUCHER_SKY_LIGHT = '#E4EFF1';
 
 const styles = StyleSheet.create({
   safeArea: {
@@ -397,13 +404,13 @@ const styles = StyleSheet.create({
   emptyText: type.secondary,
   voucherCard: {
     width: '100%',
-    aspectRatio: 1 / 1.2, // висота ≈ 1.2 × ширина
+    aspectRatio: 1077 / 1256, // пропорції картки з референсу
     borderRadius: 24,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.cardBorder,
     backgroundColor: VOUCHER_SKY,
-    backgroundImage: `linear-gradient(180deg, ${VOUCHER_SKY} 0%, ${VOUCHER_SKY_LIGHT} 45%)`,
+    backgroundImage: `linear-gradient(180deg, ${VOUCHER_SKY} 0%, ${VOUCHER_SKY_LIGHT} 33%)`,
     ...cardShadow,
     marginTop: 4,
     marginBottom: 14,
@@ -413,16 +420,16 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    width: '100%', // інакше web бере ширину файлу (329px) і праворуч лишається смуга
-    height: '60%',
+    width: '100%', // інакше web бере ширину файлу і картинка виходить за картку
+    height: '66.8%', // фото 1075×838 заповнює нижні 2/3 картки без обрізання
   },
   voucherFade: {
     position: 'absolute',
     left: 0,
     right: 0,
-    top: '40%',
-    height: 56,
-    backgroundImage: `linear-gradient(180deg, ${VOUCHER_SKY_LIGHT} 0%, rgba(234,241,242,0) 100%)`,
+    top: '33%',
+    height: 40,
+    backgroundImage: `linear-gradient(180deg, ${VOUCHER_SKY_LIGHT} 0%, rgba(228,239,241,0) 100%)`,
   },
   voucherContent: {
     padding: 20,
@@ -453,12 +460,12 @@ const styles = StyleSheet.create({
   },
   voucherArrow: {
     position: 'absolute',
-    right: 16,
-    bottom: 16,
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#6FE3A5',
+    right: 15,
+    bottom: 15,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#79E6A8',
     alignItems: 'center',
     justifyContent: 'center',
   },
