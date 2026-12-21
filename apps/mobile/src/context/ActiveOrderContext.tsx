@@ -9,6 +9,7 @@ import React, {
 import { Alert } from 'react-native';
 import { ActiveOrder, CreatedOrder, OrderHistoryItem, Store } from '../types';
 import { api } from '../services/api';
+import { translate } from '../i18n';
 import { useAuth } from './AuthContext';
 
 // Дані сіду київські, а геолокації в застосунку немає — беремо центр Києва
@@ -69,7 +70,7 @@ export const ActiveOrderProvider = ({ children }: { children: ReactNode }) => {
       await loadAll();
       setError(null);
     } catch (e: any) {
-      setError(e.message || 'Nie udało się wczytać danych');
+      setError(e.message || translate('error.load'));
     }
   }, [loadAll]);
 
@@ -90,7 +91,7 @@ export const ActiveOrderProvider = ({ children }: { children: ReactNode }) => {
         await loadAll();
         if (!cancelled) setError(null);
       } catch (e: any) {
-        if (!cancelled) setError(e.message || 'Nie udało się wczytać danych');
+        if (!cancelled) setError(e.message || translate('error.load'));
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -119,7 +120,7 @@ export const ActiveOrderProvider = ({ children }: { children: ReactNode }) => {
       await refresh();
       return true;
     } catch (e: any) {
-      Alert.alert('Błąd', e.message || 'Nie udało się wykonać akcji');
+      Alert.alert(translate('common.error'), e.message || translate('error.action'));
       await refresh();
       return false;
     }
@@ -140,7 +141,7 @@ export const ActiveOrderProvider = ({ children }: { children: ReactNode }) => {
       await api.collectOrder(activeOrder.id);
       return true;
     } catch (e: any) {
-      Alert.alert('Nie udało się odebrać', e.message || 'Błąd odbioru');
+      Alert.alert(translate('error.collectTitle'), e.message || translate('error.collect'));
       return false;
     }
   };
@@ -159,7 +160,7 @@ export const ActiveOrderProvider = ({ children }: { children: ReactNode }) => {
       else await api.addFavorite(storeId);
     } catch (e: any) {
       setFlag(wasFavorite); // відкат
-      Alert.alert('Błąd', e.message || 'Nie udało się zmienić ulubionych');
+      Alert.alert(translate('common.error'), e.message || translate('error.favourite'));
     }
   };
 

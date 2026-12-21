@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator, Alert, StyleSheet } from 'react-native';
 import { useActiveOrder } from '../context/ActiveOrderContext';
 import { ActiveOrder } from '../types';
-import { STATUS_LABELS } from '../utils/format';
+import { useT } from '../i18n';
+import { useFormat } from '../utils/format';
+import { colors, layout, type } from '../theme';
 
 interface Props {
   order: ActiveOrder;
@@ -12,12 +14,14 @@ interface Props {
 
 /**
  * Кнопки дій над замовленням залежно від статусу:
- * RESERVED — «Zapłać (symulacja)» і «Anuluj»; PAID — тільки «Anuluj»
+ * RESERVED — «Pay (simulation)» і «Cancel»; PAID — тільки «Cancel»
  * (видача робиться свайпом в окремому компоненті); інші статуси — просто текст.
  */
 export const OrderActions: React.FC<Props> = ({ order, onCancelled }) => {
   const { payOrder, cancelOrder } = useActiveOrder();
   const [busy, setBusy] = useState(false);
+  const t = useT();
+  const fmt = useFormat();
 
   const handlePay = async () => {
     setBusy(true);
@@ -26,10 +30,10 @@ export const OrderActions: React.FC<Props> = ({ order, onCancelled }) => {
   };
 
   const confirmCancel = () => {
-    Alert.alert('Anulować zamówienie?', 'Paczka znów będzie dostępna dla innych.', [
-      { text: 'Nie', style: 'cancel' },
+    Alert.alert(t('actions.cancelTitle'), t('actions.cancelBody'), [
+      { text: t('actions.no'), style: 'cancel' },
       {
-        text: 'Tak, anuluj',
+        text: t('actions.yesCancel'),
         style: 'destructive',
         onPress: async () => {
           setBusy(true);
@@ -43,7 +47,7 @@ export const OrderActions: React.FC<Props> = ({ order, onCancelled }) => {
 
   if (order.status !== 'RESERVED' && order.status !== 'PAID') {
     return (
-      <Text style={styles.statusText}>Status: {STATUS_LABELS[order.status] || order.status}</Text>
+      <Text style={styles.statusText}>{t('actions.status', { status: fmt.status(order.status) })}</Text>
     );
   }
 
@@ -52,14 +56,14 @@ export const OrderActions: React.FC<Props> = ({ order, onCancelled }) => {
       {order.status === 'RESERVED' && (
         <TouchableOpacity style={styles.payBtn} onPress={handlePay} disabled={busy}>
           {busy ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <ActivityIndicator color={colors.white} />
           ) : (
-            <Text style={styles.payText}>Zapłać (symulacja)</Text>
+            <Text style={styles.payText} numberOfLines={1}>{t('actions.pay')}</Text>
           )}
         </TouchableOpacity>
       )}
       <TouchableOpacity style={styles.cancelBtn} onPress={confirmCancel} disabled={busy}>
-        <Text style={styles.cancelText}>Anuluj</Text>
+        <Text style={styles.cancelText} numberOfLines={1}>{t('actions.cancel')}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -70,22 +74,22 @@ const styles = StyleSheet.create({
   payBtn: {
     flex: 2,
     height: 48,
-    borderRadius: 14,
-    backgroundColor: '#006253',
+    borderRadius: layout.pillRadius,
+    backgroundColor: colors.teal,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  payText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+  payText: type.buttonLabel,
   cancelBtn: {
     flex: 1,
     height: 48,
-    borderRadius: 14,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#FCA5A5',
+    borderRadius: layout.pillRadius,
+    backgroundColor: colors.white,
+    borderWidth: layout.pillBorder,
+    borderColor: colors.danger,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cancelText: { color: '#DC2626', fontSize: 13, fontWeight: '700' },
-  statusText: { fontSize: 13, fontWeight: '700', color: '#6B7280', textAlign: 'center' },
+  cancelText: { ...type.bodyMedium, color: colors.danger },
+  statusText: { ...type.secondary, textAlign: 'center' },
 });

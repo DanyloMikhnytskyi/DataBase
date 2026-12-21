@@ -11,7 +11,10 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Store } from '../types';
 import { useActiveOrder } from '../context/ActiveOrderContext';
-import { formatPrice } from '../utils/format';
+import { useT } from '../i18n';
+import { useFormat } from '../utils/format';
+import { StoreAvatar } from './StoreAvatar';
+import { cardStyle, colors, layout, type, font, fontSize } from '../theme';
 
 interface SurpriseBagCardProps {
   store: Store;
@@ -26,6 +29,8 @@ export const SurpriseBagCard: React.FC<SurpriseBagCardProps> = ({
 }) => {
   const router = useRouter();
   const { toggleFavorite } = useActiveOrder();
+  const t = useT();
+  const fmt = useFormat();
 
   const mainBag = store.surpriseBags[0];
   const bagsLeft = store.totalBagsAvailable ?? 0;
@@ -82,11 +87,11 @@ export const SurpriseBagCard: React.FC<SurpriseBagCardProps> = ({
           <Ionicons
             name={isAvailable ? 'bag-handle' : 'close-circle'}
             size={12}
-            color="#FFFFFF"
+            color={colors.white}
             style={{ marginRight: 4 }}
           />
           <Text style={styles.badgeText}>
-            {isAvailable ? `Zostało ${bagsLeft} szt.` : 'Wyprzedane'}
+            {isAvailable ? t('bag.left', { n: bagsLeft }) : t('bag.soldOut')}
           </Text>
         </View>
 
@@ -99,28 +104,22 @@ export const SurpriseBagCard: React.FC<SurpriseBagCardProps> = ({
           <Ionicons
             name={store.isFavorite ? 'heart' : 'heart-outline'}
             size={18}
-            color={store.isFavorite ? '#EB6D53' : '#FFFFFF'}
+            color={store.isFavorite ? colors.danger : colors.white}
           />
         </TouchableOpacity>
 
         {/* Дистанція */}
         {store.distanceKm !== undefined && store.distanceKm !== null && (
           <View style={styles.distanceBadge}>
-            <Ionicons name="navigate" size={10} color="#FFFFFF" />
+            <Ionicons name="navigate" size={10} color={colors.white} />
             <Text style={styles.distanceText}>{store.distanceKm} km</Text>
           </View>
         )}
 
         {/* Круглий логотип магазину */}
-        {store.logoUrl && (
-          <View style={styles.logoWrapper}>
-            <Image
-              source={{ uri: store.logoUrl }}
-              style={styles.logoImage}
-              resizeMode="cover"
-            />
-          </View>
-        )}
+        <View style={styles.logoWrapper}>
+          <StoreAvatar name={store.name} logoUrl={store.logoUrl} size={layout.avatarSm} />
+        </View>
       </View>
 
       {/* Текстовий контент картки */}
@@ -130,47 +129,52 @@ export const SurpriseBagCard: React.FC<SurpriseBagCardProps> = ({
             {store.name}
           </Text>
           <View style={styles.ratingBadge}>
-            <Ionicons name="star" size={11} color="#F59E0B" />
+            <Ionicons name="star" size={11} color={colors.teal} />
             <Text style={styles.ratingText}>{store.rating.toFixed(1)}</Text>
           </View>
         </View>
 
         <Text style={styles.bagTitle} numberOfLines={1}>
-          {mainBag?.title || 'Paczka niespodzianka'}
+          {mainBag?.title || t('bag.defaultTitle')}
         </Text>
 
         {/* Час видачі */}
-        <View style={styles.pickupRow}>
-          <Ionicons name="time-outline" size={13} color="#006253" />
-          <Text style={styles.pickupTime} numberOfLines={1}>
-            Dzisiaj 20:00 - 21:00
-          </Text>
-        </View>
-
-        {/* Ціни: стара перекреслена та нова зі знижкою */}
-        <View style={styles.priceFooter}>
-          <View style={styles.priceGroup}>
-            <Text style={styles.originalPrice}>
-              {formatPrice(mainBag?.originalPrice || 320)}
-            </Text>
-            <Text style={styles.discountedPrice}>
-              {formatPrice(mainBag?.discountedPrice || 110)}
+        {mainBag && (
+          <View style={styles.pickupRow}>
+            <Ionicons name="time-outline" size={13} color={colors.teal} />
+            <Text style={styles.pickupTime} numberOfLines={1}>
+              {t('bag.collect', {
+                window: fmt.pickupWindow(mainBag.pickupStartTime, mainBag.pickupEndTime),
+              })}
             </Text>
           </View>
+        )}
 
-          {mainBag && (
-            <View style={styles.discountPill}>
-              <Text style={styles.discountPillText}>
-                -{Math.round(
-                  ((mainBag.originalPrice - mainBag.discountedPrice) /
-                    mainBag.originalPrice) *
-                    100
-                )}
-                %
-              </Text>
+        {/* Ціни: показуємо лише якщо є пакет */}
+        {mainBag && (
+          <>
+            {/* Пунктирна лінія (iOS не малює dashed з одного боку, тому обгортка) */}
+            <View style={styles.dashedWrap}>
+              <View style={styles.dashedLine} />
             </View>
-          )}
-        </View>
+            <View style={styles.priceFooter}>
+              <View>
+                <View style={styles.priceGroup}>
+                  <Text style={type.priceStrike}>{fmt.price(mainBag.originalPrice)}</Text>
+                  <Text style={styles.discountedPrice}>{fmt.price(mainBag.discountedPrice)}</Text>
+                </View>
+                <Text style={type.caption}>{t('bag.perBag')}</Text>
+              </View>
+              {mainBag.originalPrice > 0 && (
+                <View style={styles.discountPill}>
+                  <Text style={styles.discountPillText}>
+                    -{Math.round(((mainBag.originalPrice - mainBag.discountedPrice) / mainBag.originalPrice) * 100)}%
+                  </Text>
+                </View>
+              )}
+            </View>
+          </>
+        )}
       </View>
     </TouchableOpacity>
   );
@@ -178,16 +182,8 @@ export const SurpriseBagCard: React.FC<SurpriseBagCardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+    ...cardStyle,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#F0F2F1',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.07,
-    shadowRadius: 8,
-    elevation: 3,
   },
   cardCarousel: {
     width: 260,
@@ -199,7 +195,7 @@ const styles = StyleSheet.create({
   },
   imageContainer: {
     position: 'relative',
-    backgroundColor: '#E5E7EB',
+    backgroundColor: colors.tile,
   },
   imageCarousel: {
     height: 140,
@@ -212,7 +208,7 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   placeholderImage: {
-    backgroundColor: '#D1D5DB',
+    backgroundColor: colors.divider,
   },
   topGradient: {
     position: 'absolute',
@@ -230,21 +226,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: layout.pillRadius,
   },
   badgeAvailable: {
-    backgroundColor: '#006253',
+    backgroundColor: colors.teal,
   },
   badgeUrgent: {
-    backgroundColor: '#EB6D53',
+    backgroundColor: colors.danger,
   },
   badgeSoldOut: {
     backgroundColor: 'rgba(55, 65, 81, 0.9)',
   },
   badgeText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
+    ...font('bold', fontSize.caption, colors.white),
   },
   favoriteButton: {
     position: 'absolute',
@@ -270,34 +264,16 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   distanceText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '600',
+    ...font('medium', fontSize.caption, colors.white),
   },
   logoWrapper: {
     position: 'absolute',
-    bottom: -18,
-    left: 14,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    backgroundColor: '#FFFFFF',
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  logoImage: {
-    width: '100%',
-    height: '100%',
+    bottom: -20,
+    left: layout.cardPadding,
   },
   content: {
-    padding: 14,
-    paddingTop: 22,
+    padding: layout.cardPadding,
+    paddingTop: 28,
   },
   headerRow: {
     flexDirection: 'row',
@@ -305,81 +281,68 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   storeName: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#111827',
+    ...type.cardTitle,
     flex: 1,
     marginRight: 6,
   },
   ratingBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 5,
+    backgroundColor: colors.tile,
+    paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: layout.pillRadius,
     gap: 3,
   },
   ratingText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#92400E',
+    ...font('bold', fontSize.caption),
   },
   bagTitle: {
-    fontSize: 12,
-    color: '#4B5563',
+    ...type.secondary,
     marginTop: 2,
   },
   pickupRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#E6F0ED',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
     marginTop: 8,
     gap: 4,
   },
   pickupTime: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#006253',
+    ...font('medium', fontSize.secondary, colors.teal),
     flex: 1,
+  },
+  dashedWrap: {
+    height: 1,
+    overflow: 'hidden',
+    marginTop: 12,
+  },
+  dashedLine: {
+    height: 2,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    borderStyle: 'dashed',
   },
   priceFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: 10,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
   },
   priceGroup: {
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: 6,
   },
-  originalPrice: {
-    fontSize: 12,
-    color: '#9CA3AF',
-    textDecorationLine: 'line-through',
-    fontWeight: '500',
-  },
   discountedPrice: {
-    fontSize: 18,
-    fontWeight: '900',
-    color: '#006253',
+    ...font('bold', fontSize.section, colors.teal),
   },
   discountPill: {
-    backgroundColor: '#FEF2F2',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
+    backgroundColor: colors.tile,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: layout.pillRadius,
   },
   discountPillText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#EB6D53',
+    ...font('bold', fontSize.caption, colors.teal),
   },
 });

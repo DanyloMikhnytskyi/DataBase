@@ -227,7 +227,7 @@ async function main() {
       description:
         'Sushi bar przy Sokolniczej. Jeśli nie możesz nas znaleźć - zadzwoń proszę pod numer 790 307 309. ' +
         'Czas odbioru paczki może być nieco wydłużony, prosimy o cierpliwość 😊',
-      logoUrl: 'https://images.unsplash.com/photo-1579871494447-9811cf80d66c?auto=format&fit=crop&w=300&q=80',
+      logoUrl: '/stores/sushihub.png',
       coverUrl: 'https://images.unsplash.com/photo-1553621042-f6e147245754?auto=format&fit=crop&w=1000&q=80',
       address: 'Sokolnicza 7/17, 53-671 Wrocław',
       latitude: 51.1135,

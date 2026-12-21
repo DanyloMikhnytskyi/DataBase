@@ -16,18 +16,21 @@ import { Ionicons } from '@expo/vector-icons';
 import { useActiveOrder } from '../../src/context/ActiveOrderContext';
 import { SurpriseBagCard } from '../../src/components/SurpriseBagCard';
 import { Store, StoreCategory } from '../../src/types';
+import { useT } from '../../src/i18n';
+import { colors, font, fontSize, layout, pillOutline, type } from '../../src/theme';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
-const BROWSE_CATEGORIES: { label: string; value: StoreCategory | 'ALL' }[] = [
-  { label: 'Wszystkie', value: 'ALL' },
-  { label: '🥐 Piekarnia', value: 'BAKERY' },
-  { label: '🍕 Dania', value: 'RESTAURANT' },
-  { label: '🛒 Zakupy', value: 'SUPERMARKET' },
-  { label: '☕ Kawiarnia', value: 'CAFE' },
-];
+const BROWSE_CATEGORIES = [
+  { key: 'browse.cat.all', value: 'ALL' },
+  { key: 'browse.cat.BAKERY', value: 'BAKERY' },
+  { key: 'browse.cat.RESTAURANT', value: 'RESTAURANT' },
+  { key: 'browse.cat.SUPERMARKET', value: 'SUPERMARKET' },
+  { key: 'browse.cat.CAFE', value: 'CAFE' },
+] as const;
 
 export default function BrowseScreen() {
+  const t = useT();
   const { stores, isLoading, error } = useActiveOrder();
 
   const [viewMode, setViewMode] = useState<'LIST' | 'MAP'>('LIST');
@@ -61,7 +64,7 @@ export default function BrowseScreen() {
             <Ionicons
               name="list"
               size={16}
-              color={viewMode === 'LIST' ? '#FFFFFF' : '#4B5563'}
+              color={viewMode === 'LIST' ? colors.white : colors.grey}
               style={{ marginRight: 6 }}
             />
             <Text
@@ -70,7 +73,7 @@ export default function BrowseScreen() {
                 viewMode === 'LIST' && styles.segmentTextActive,
               ]}
             >
-              Lista ({filteredStores.length})
+              {t('browse.list', { n: filteredStores.length })}
             </Text>
           </TouchableOpacity>
 
@@ -84,7 +87,7 @@ export default function BrowseScreen() {
             <Ionicons
               name="map"
               size={16}
-              color={viewMode === 'MAP' ? '#FFFFFF' : '#4B5563'}
+              color={viewMode === 'MAP' ? colors.white : colors.grey}
               style={{ marginRight: 6 }}
             />
             <Text
@@ -93,15 +96,15 @@ export default function BrowseScreen() {
                 viewMode === 'MAP' && styles.segmentTextActive,
               ]}
             >
-              Mapa
+              {t('browse.map')}
             </Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      {isLoading && <ActivityIndicator size="small" color="#006253" style={{ marginTop: 8 }} />}
+      {isLoading && <ActivityIndicator size="small" color={colors.teal} style={{ marginTop: 8 }} />}
       {error && (
-        <Text style={{ color: '#DC2626', fontSize: 12, marginHorizontal: 20, marginTop: 6 }}>
+        <Text style={[type.secondary, { color: colors.danger, marginHorizontal: layout.screenPadding, marginTop: 6 }]}>
           {error}
         </Text>
       )}
@@ -130,7 +133,7 @@ export default function BrowseScreen() {
                     isSelected && styles.filterPillTextActive,
                   ]}
                 >
-                  {cat.label}
+                  {t(cat.key)}
                 </Text>
               </TouchableOpacity>
             );
@@ -140,14 +143,14 @@ export default function BrowseScreen() {
         {/* Перемикач "Сховати розпродані" */}
         <View style={styles.toggleRow}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Ionicons name="eye-off-outline" size={16} color="#006253" />
-            <Text style={styles.toggleLabel}>Tylko dostępne (ukryj wyprzedane)</Text>
+            <Ionicons name="eye-off-outline" size={16} color={colors.teal} />
+            <Text style={styles.toggleLabel}>{t('browse.hideSoldOut')}</Text>
           </View>
           <Switch
             value={hideSoldOut}
             onValueChange={setHideSoldOut}
-            trackColor={{ false: '#E5E7EB', true: '#006253' }}
-            thumbColor="#FFFFFF"
+            trackColor={{ false: colors.cardBorder, true: colors.teal }}
+            thumbColor={colors.white}
           />
         </View>
       </View>
@@ -161,11 +164,10 @@ export default function BrowseScreen() {
         >
           {filteredStores.length === 0 ? (
             <View style={styles.emptyContainer}>
+              {/* емодзі-ілюстрація порожнього стану */}
               <Text style={{ fontSize: 44 }}>🔍</Text>
-              <Text style={styles.emptyTitle}>Nic nie znaleziono</Text>
-              <Text style={styles.emptySubtitle}>
-                Spróbuj wyłączyć filtr wyprzedanych lub wybierz inną kategorię.
-              </Text>
+              <Text style={styles.emptyTitle}>{t('browse.emptyTitle')}</Text>
+              <Text style={styles.emptySubtitle}>{t('browse.emptySub')}</Text>
             </View>
           ) : (
             filteredStores.map((store) => (
@@ -242,7 +244,7 @@ export default function BrowseScreen() {
                     <View
                       style={[
                         styles.pinBadge,
-                        bagsCount === 0 && { backgroundColor: '#6B7280' },
+                        bagsCount === 0 && { backgroundColor: colors.grey },
                       ]}
                     >
                       <Text style={styles.pinBadgeText}>{bagsCount}</Text>
@@ -251,7 +253,7 @@ export default function BrowseScreen() {
                   <View
                     style={[
                       styles.pinArrow,
-                      isSelected && { borderTopColor: '#006253' },
+                      isSelected && { borderTopColor: colors.teal },
                     ]}
                   />
                 </TouchableOpacity>
@@ -274,20 +276,18 @@ export default function BrowseScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.pageBg,
     paddingTop: Platform.OS === 'android' ? 24 : 0,
   },
   header: {
-    paddingHorizontal: 20,
+    paddingHorizontal: layout.screenPadding,
     paddingVertical: 10,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    backgroundColor: colors.pageBg,
   },
   segmentedControl: {
     flexDirection: 'row',
-    backgroundColor: '#F3F4F6',
-    borderRadius: 14,
+    backgroundColor: colors.tile,
+    borderRadius: layout.pillRadius,
     padding: 4,
   },
   segmentButton: {
@@ -296,88 +296,69 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 8,
-    borderRadius: 11,
+    borderRadius: layout.pillRadius,
   },
   segmentButtonActive: {
-    backgroundColor: '#006253',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
-    elevation: 2,
+    backgroundColor: colors.teal,
   },
   segmentText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#4B5563',
+    ...font('bold', fontSize.secondary, colors.grey),
   },
   segmentTextActive: {
-    color: '#FFFFFF',
+    color: colors.white,
   },
   filterSection: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.pageBg,
     paddingBottom: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
   },
   filterScroll: {
-    paddingHorizontal: 20,
+    paddingHorizontal: layout.screenPadding,
     paddingVertical: 8,
     gap: 8,
   },
   filterPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: '#F9FAFB',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
+    ...pillOutline,
+    borderColor: colors.tile,
+    backgroundColor: colors.tile,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
   },
   filterPillActive: {
-    backgroundColor: '#E6F0ED',
-    borderColor: '#006253',
+    borderColor: colors.teal,
+    backgroundColor: colors.white,
   },
   filterPillText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#4B5563',
+    ...font('medium', fontSize.secondary),
   },
   filterPillTextActive: {
-    color: '#006253',
-    fontWeight: '800',
+    ...font('bold', fontSize.secondary, colors.teal),
   },
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
+    paddingHorizontal: layout.screenPadding,
     paddingTop: 4,
   },
   toggleLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#374151',
+    ...type.secondaryDark,
   },
   listContainer: {
-    padding: 20,
+    padding: layout.screenPadding,
   },
   emptyContainer: {
     alignItems: 'center',
     paddingVertical: 60,
-    paddingHorizontal: 20,
+    paddingHorizontal: layout.screenPadding,
   },
   emptyTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#111827',
+    ...type.sectionTitle,
     marginTop: 12,
   },
   emptySubtitle: {
-    fontSize: 13,
-    color: '#6B7280',
+    ...type.secondary,
     textAlign: 'center',
     marginTop: 6,
-    lineHeight: 18,
   },
   mapContainer: {
     flex: 1,
@@ -395,7 +376,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 14,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.white,
   },
   streetGridHorizontal2: {
     position: 'absolute',
@@ -403,7 +384,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 18,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.white,
   },
   streetGridVertical1: {
     position: 'absolute',
@@ -411,7 +392,7 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     width: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.white,
   },
   streetGridVertical2: {
     position: 'absolute',
@@ -419,13 +400,11 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     width: 14,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.white,
   },
   streetLabel: {
     position: 'absolute',
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#9CA3AF',
+    ...font('bold', fontSize.caption, colors.grey),
     backgroundColor: 'rgba(255,255,255,0.7)',
     paddingHorizontal: 4,
     borderRadius: 4,
@@ -450,7 +429,7 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     backgroundColor: '#2563EB',
     borderWidth: 2.5,
-    borderColor: '#FFFFFF',
+    borderColor: colors.white,
   },
   mapPin: {
     position: 'absolute',
@@ -463,12 +442,12 @@ const styles = StyleSheet.create({
   pinContent: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.white,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 16,
     borderWidth: 2,
-    borderColor: '#006253',
+    borderColor: colors.teal,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.2,
@@ -476,19 +455,17 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   pinEmoji: {
-    fontSize: 14,
+    fontSize: 14, // емодзі в піні
     marginRight: 4,
   },
   pinBadge: {
-    backgroundColor: '#006253',
+    backgroundColor: colors.teal,
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: 8,
   },
   pinBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '900',
+    ...font('bold', fontSize.caption, colors.white),
   },
   pinArrow: {
     width: 0,
@@ -500,7 +477,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 6,
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
-    borderTopColor: '#006253',
+    borderTopColor: colors.teal,
   },
   mapCardPreview: {
     position: 'absolute',

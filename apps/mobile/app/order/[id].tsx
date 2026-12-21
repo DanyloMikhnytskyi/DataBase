@@ -14,12 +14,17 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useActiveOrder } from '../../src/context/ActiveOrderContext';
 import { OrderActions } from '../../src/components/OrderActions';
-import { formatPickupWindow, formatPrice, STATUS_LABELS } from '../../src/utils/format';
+import { StoreAvatar } from '../../src/components/StoreAvatar';
+import { useT } from '../../src/i18n';
+import { useFormat } from '../../src/utils/format';
+import { cardStyle, colors, font, fontSize, layout, pillOutline, type } from '../../src/theme';
 
 export default function OrderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { activeOrders, isLoading } = useActiveOrder();
+  const t = useT();
+  const fmt = useFormat();
 
   // Окремого запиту «замовлення за id» немає — шукаємо серед активних
   const currentOrder = activeOrders.find((o) => o.id === id) || null;
@@ -28,7 +33,7 @@ export default function OrderScreen() {
     if (!currentOrder) return;
     try {
       await Share.share({
-        message: `Mój kod odbioru paczki niespodzianki w "${currentOrder.store.name}": ${currentOrder.pickupCode}`,
+        message: t('order.shareMessage', { store: currentOrder.store.name, code: currentOrder.pickupCode }),
       });
     } catch (e) {
       console.log(e);
@@ -38,7 +43,7 @@ export default function OrderScreen() {
   if (isLoading) {
     return (
       <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#006253" />
+        <ActivityIndicator size="large" color={colors.teal} />
       </View>
     );
   }
@@ -46,10 +51,10 @@ export default function OrderScreen() {
   if (!currentOrder) {
     return (
       <View style={styles.centerContainer}>
-        <Text style={styles.statusTitle}>Nie znaleziono zamówienia</Text>
-        <Text style={styles.statusSub}>Zostało już zrealizowane, anulowane lub nie należy do Ciebie</Text>
-        <TouchableOpacity onPress={() => router.replace('/(tabs)')} style={[styles.homeBtn, { marginTop: 16, flex: 0, paddingHorizontal: 24 }]}>
-          <Text style={styles.homeBtnText}>Strona główna</Text>
+        <Text style={type.sheetTitle}>{t('order.notFound')}</Text>
+        <Text style={styles.statusSub}>{t('order.notFoundHint')}</Text>
+        <TouchableOpacity onPress={() => router.replace('/(tabs)')} style={[styles.homeBtn, styles.homeBtnSingle]}>
+          <Text style={styles.homeBtnText}>{t('order.home')}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -61,58 +66,61 @@ export default function OrderScreen() {
         {/* Статус підтвердження */}
         <View style={styles.statusBox}>
           <View style={styles.checkCircle}>
-            <Ionicons name="checkmark-circle" size={42} color="#006253" />
+            <Ionicons name="checkmark-circle" size={42} color={colors.teal} />
           </View>
-          <Text style={styles.statusTitle}>
-            {currentOrder.status === 'RESERVED' ? 'Zamówienie zarezerwowane' : 'Zamówienie: ' + (STATUS_LABELS[currentOrder.status] || '').toLowerCase()}
+          <Text style={[type.sheetTitle, styles.centerText]}>
+            {currentOrder.status === 'RESERVED'
+              ? t('order.reservedTitle')
+              : t('order.statusTitle', { status: fmt.status(currentOrder.status).toLowerCase() })}
           </Text>
-          <Text style={styles.statusSub}>
-            Pokaż ten kod pracownikowi lokalu przy odbiorze
-          </Text>
+          <Text style={styles.statusSub}>{t('order.showCode')}</Text>
         </View>
 
         {/* Цифровий квиток із кодом видачі */}
         <View style={styles.ticketCard}>
-          <Text style={styles.ticketSub}>TWÓJ CYFROWY KOD ODBIORU</Text>
+          <Text style={styles.ticketSub}>{t('order.digitalCode')}</Text>
           <View style={styles.codeBadge}>
             <Text style={styles.codeText}>{currentOrder.pickupCode}</Text>
           </View>
-          <Text style={styles.ticketHint}>
-            Pracownik sprawdzi ten numer w systemie kasowym
-          </Text>
+          <Text style={styles.ticketHint}>{t('order.codeHint')}</Text>
         </View>
 
         {/* Деталі закладу */}
         <View style={styles.card}>
-          <Text style={styles.cardLabel}>MIEJSCE I CZAS ODBIORU</Text>
-          <Text style={styles.storeName}>{currentOrder.store.name}</Text>
-          <Text style={styles.storeAddress}>{currentOrder.store.address}</Text>
+          <Text style={type.orderNumber}>{t('order.placeAndTime')}</Text>
+          <View style={styles.storeRow}>
+            <StoreAvatar name={currentOrder.store.name} logoUrl={currentOrder.store.logoUrl} size={layout.avatarMd} />
+            <View style={styles.storeInfo}>
+              <Text style={type.cardTitle}>{currentOrder.store.name}</Text>
+              <Text style={styles.storeAddress}>{currentOrder.store.address}</Text>
+            </View>
+          </View>
 
           <View style={styles.pickupTimeRow}>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Ionicons name="time" size={18} color="#006253" />
-              <View style={{ marginLeft: 8 }}>
-                <Text style={styles.pickupLabel}>Okno odbioru:</Text>
-                <Text style={styles.pickupTime}>
-                  {formatPickupWindow(currentOrder.pickupStartTime, currentOrder.pickupEndTime)}
+            <View style={styles.pickupTimeLeft}>
+              <Ionicons name="time" size={18} color={colors.teal} />
+              <View style={styles.pickupTextBox}>
+                <Text style={type.caption}>{t('order.pickupWindow')}</Text>
+                <Text style={type.bodyMedium}>
+                  {fmt.pickupWindow(currentOrder.pickupStartTime, currentOrder.pickupEndTime)}
                 </Text>
               </View>
             </View>
-            <View style={styles.readyBadge}>
-              <Text style={styles.readyBadgeText}>{STATUS_LABELS[currentOrder.status]}</Text>
+            <View style={pillOutline}>
+              <Text style={type.badge}>{fmt.status(currentOrder.status)}</Text>
             </View>
           </View>
         </View>
 
         {/* Склад замовлення */}
         <View style={styles.card}>
-          <Text style={styles.cardLabel}>SZCZEGÓŁY ZAMÓWIENIA</Text>
+          <Text style={type.orderNumber}>{t('order.details')}</Text>
           <View style={styles.bagRow}>
-            <View style={{ flex: 1, paddingRight: 8 }}>
-              <Text style={styles.bagTitle}>{currentOrder.bag.title}</Text>
-              <Text style={styles.bagQty}>Ilość: {currentOrder.quantity} szt.</Text>
+            <View style={styles.bagInfo}>
+              <Text style={type.cardTitle}>{currentOrder.bag.title}</Text>
+              <Text style={styles.bagQty}>{t('order.quantity', { count: currentOrder.quantity })}</Text>
             </View>
-            <Text style={styles.bagPrice}>{formatPrice(currentOrder.totalPrice)}</Text>
+            <Text style={styles.bagPrice}>{fmt.price(currentOrder.totalPrice)}</Text>
           </View>
         </View>
 
@@ -123,13 +131,13 @@ export default function OrderScreen() {
         {/* Кнопки дій */}
         <View style={styles.actionsRow}>
           <TouchableOpacity onPress={handleShare} style={styles.shareBtn}>
-            <Ionicons name="share-social-outline" size={18} color="#374151" />
-            <Text style={styles.shareBtnText}>Udostępnij kod</Text>
+            <Ionicons name="share-social-outline" size={18} color={colors.black} />
+            <Text style={styles.shareBtnText} numberOfLines={1}>{t('order.share')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity onPress={() => router.replace('/(tabs)')} style={styles.homeBtn}>
-            <Ionicons name="home-outline" size={18} color="#FFFFFF" />
-            <Text style={styles.homeBtnText}>Strona główna</Text>
+            <Ionicons name="home-outline" size={18} color={colors.white} />
+            <Text style={styles.homeBtnText} numberOfLines={1}>{t('order.home')}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -140,16 +148,17 @@ export default function OrderScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.pageBg,
   },
   centerContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F9FAFB',
+    padding: layout.screenPadding,
+    backgroundColor: colors.pageBg,
   },
   scroll: {
-    padding: 20,
+    padding: layout.screenPadding,
     paddingBottom: 40,
   },
   statusBox: {
@@ -160,89 +169,65 @@ const styles = StyleSheet.create({
     width: 68,
     height: 68,
     borderRadius: 34,
-    backgroundColor: '#D1FAE5',
+    backgroundColor: colors.tile,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 10,
   },
-  statusTitle: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#111827',
+  centerText: {
+    textAlign: 'center',
   },
   statusSub: {
-    fontSize: 12,
-    color: '#6B7280',
+    ...type.secondary,
     marginTop: 4,
     textAlign: 'center',
   },
   ticketCard: {
-    backgroundColor: '#006253',
-    borderRadius: 24,
-    padding: 20,
+    backgroundColor: colors.teal,
+    borderRadius: layout.tileRadius,
+    padding: layout.screenPadding,
     alignItems: 'center',
     marginVertical: 10,
-    shadowColor: '#006253',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 6,
   },
   ticketSub: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#A7F3D0',
+    ...font('bold', fontSize.caption, colors.white),
     letterSpacing: 1.2,
   },
   codeBadge: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.white,
     paddingHorizontal: 26,
     paddingVertical: 10,
-    borderRadius: 16,
+    borderRadius: layout.cardRadius,
     marginVertical: 12,
-    borderWidth: 2,
-    borderColor: '#D1FAE5',
   },
   codeText: {
-    fontSize: 32,
-    fontWeight: '900',
-    color: '#006253',
+    // великий код видачі: свідомо поза шкалою fontSize
+    fontSize: 28,
+    color: colors.teal,
     letterSpacing: 4,
     fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontWeight: '700',
   },
   ticketHint: {
-    fontSize: 11,
-    color: '#D1FAE5',
+    ...font('regular', fontSize.caption, colors.white),
     textAlign: 'center',
   },
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 16,
+    ...cardStyle,
+    padding: layout.cardPadding,
     marginVertical: 6,
-    borderWidth: 1,
-    borderColor: '#F0F2F1',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
   },
-  cardLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#9CA3AF',
-    letterSpacing: 0.8,
-    marginBottom: 4,
+  storeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 10,
   },
-  storeName: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#111827',
+  storeInfo: {
+    flex: 1,
   },
   storeAddress: {
-    fontSize: 12,
-    color: '#6B7280',
+    ...type.secondary,
     marginTop: 2,
   },
   pickupTimeRow: {
@@ -250,50 +235,36 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginTop: 12,
-    paddingTop: 10,
+    paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
+    borderTopColor: colors.divider,
+    gap: 8,
   },
-  pickupLabel: {
-    fontSize: 10,
-    color: '#6B7280',
+  pickupTimeLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
   },
-  pickupTime: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#006253',
-  },
-  readyBadge: {
-    backgroundColor: '#E6F0ED',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
-  },
-  readyBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#006253',
+  pickupTextBox: {
+    marginLeft: 8,
+    flex: 1,
   },
   bagRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 6,
+    marginTop: 8,
+    gap: 8,
   },
-  bagTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#111827',
+  bagInfo: {
+    flex: 1,
   },
   bagQty: {
-    fontSize: 12,
-    color: '#6B7280',
+    ...type.secondary,
     marginTop: 2,
   },
   bagPrice: {
-    fontSize: 18,
-    fontWeight: '900',
-    color: '#006253',
+    ...font('bold', fontSize.section, colors.teal),
   },
   actionsRow: {
     flexDirection: 'row',
@@ -306,16 +277,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     height: 48,
-    borderRadius: 14,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderRadius: layout.pillRadius,
+    backgroundColor: colors.white,
+    borderWidth: layout.pillBorder,
+    borderColor: colors.cardBorder,
     gap: 6,
   },
   shareBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#374151',
+    ...type.bodyMedium,
+    flexShrink: 1,
   },
   homeBtn: {
     flex: 1,
@@ -323,13 +293,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     height: 48,
-    borderRadius: 14,
-    backgroundColor: '#006253',
+    borderRadius: layout.pillRadius,
+    backgroundColor: colors.teal,
     gap: 6,
   },
+  homeBtnSingle: {
+    flex: 0,
+    marginTop: 16,
+    paddingHorizontal: 24,
+  },
   homeBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#FFFFFF',
+    ...type.buttonLabel,
+    flexShrink: 1,
   },
 });

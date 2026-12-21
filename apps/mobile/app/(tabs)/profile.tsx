@@ -4,7 +4,6 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
-  Image,
   StyleSheet,
   Platform,
 } from 'react-native';
@@ -12,34 +11,28 @@ import type { ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../src/context/AuthContext';
-import { formatDate, formatDaySlash, formatTime, STATUS_LABELS } from '../../src/utils/format';
+import { useFormat } from '../../src/utils/format';
+import { useLang, useT, LANGS, type Lang } from '../../src/i18n';
+import { StoreAvatar } from '../../src/components/StoreAvatar';
 import { useActiveOrder } from '../../src/context/ActiveOrderContext';
 import { CollectOrderSheet } from '../../src/components/CollectOrderSheet';
-import { colors, font, fonts, type, layout, cardShadow } from '../../src/theme';
+import { colors, fonts, type, layout, cardStyle, tileStyle, pillOutline } from '../../src/theme';
 import type { OrderHistoryItem } from '../../src/types';
 
-// Польська множина: 1 zamówienie, 2–4 zamówienia, 5+ zamówień (але 22 zamówienia)
-function plural(n: number, one: string, few: string, many: string): string {
-  if (n === 1) return one;
+// Форма множини: 1 -> one, 2-4 -> few, 5+ -> many (але 12-14 -> many). В англійській усі три однакові.
+function pluralForm(n: number): 'one' | 'few' | 'many' {
+  if (n === 1) return 'one';
   const lastDigit = n % 10;
   const lastTwo = n % 100;
-  if (lastDigit >= 2 && lastDigit <= 4 && (lastTwo < 12 || lastTwo > 14)) return few;
-  return many;
-}
-
-function initialsOf(name: string): string {
-  return name
-    .split(/[\s-]+/)
-    .filter(Boolean)
-    .map((w) => w.charAt(0))
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+  if (lastDigit >= 2 && lastDigit <= 4 && (lastTwo < 12 || lastTwo > 14)) return 'few';
+  return 'many';
 }
 
 export default function ProfileScreen() {
   const { activeOrders, orderHistory } = useActiveOrder();
   const { user, logout } = useAuth();
+  const t = useT();
+  const fmt = useFormat();
   const [showAll, setShowAll] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
 
@@ -47,7 +40,7 @@ export default function ProfileScreen() {
   const scrollRef = useRef<ScrollViewInstance>(null);
   const [settingsY, setSettingsY] = useState(0);
 
-  const firstName = (user?.name || 'Użytkownik').split(' ')[0];
+  const firstName = (user?.name || t('profile.defaultName')).split(' ')[0];
 
   // Статистика з реальних замовлень користувача (скасовані не рахуємо)
   const realOrders = orderHistory.filter((o) => o.status !== 'CANCELLED');
@@ -75,31 +68,31 @@ export default function ProfileScreen() {
         {/* Шапка: привітання + налаштування */}
         <View style={styles.header}>
           <Text style={styles.greeting} numberOfLines={1}>
-            Cześć, {firstName}!
+            {t('profile.hi', { name: firstName })}
           </Text>
           <TouchableOpacity
             style={styles.gearButton}
             activeOpacity={0.7}
-            accessibilityLabel="Ustawienia"
+            accessibilityLabel={t('profile.settingsLabel')}
             onPress={() => scrollRef.current?.scrollTo({ y: settingsY, animated: true })}
           >
-            <Ionicons name="settings-outline" size={26} color="#000" />
+            <Ionicons name="settings-outline" size={24} color={colors.black} />
           </TouchableOpacity>
         </View>
 
         {/* Три плитки статистики */}
         <View style={styles.statsRow}>
-          <StatTile value={String(ordersCount)} label={plural(ordersCount, 'zamówienie', 'zamówienia', 'zamówień')} />
-          <StatTile value={String(storesCount)} label={plural(storesCount, 'lokal', 'lokale', 'lokali')} />
-          <StatTile value={`${Math.round(savedTotal)} zł`} label="zaoszczędzono" />
+          <StatTile value={String(ordersCount)} label={t(`profile.orders.${pluralForm(ordersCount)}`)} />
+          <StatTile value={String(storesCount)} label={t(`profile.stores.${pluralForm(storesCount)}`)} />
+          <StatTile value={fmt.price(savedTotal)} label={t('profile.saved')} />
         </View>
 
         {/* Замовлення */}
         <View style={styles.sectionTitleRow}>
-          <Text style={type.sectionTitle}>Twoje zamówienia</Text>
+          <Text style={type.sectionTitle}>{t('profile.yourOrders')}</Text>
           {pastOrders.length > 1 && (
             <TouchableOpacity onPress={() => setShowAll((v) => !v)} hitSlop={8}>
-              <Text style={type.link}>{showAll ? 'Zwiń' : 'Zobacz wszystkie'}</Text>
+              <Text style={type.link}>{showAll ? t('profile.showLess') : t('profile.seeAll')}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -107,17 +100,18 @@ export default function ProfileScreen() {
         {pendingOrder && (
           <View style={[styles.orderCard, styles.pendingCard]}>
             <View style={styles.badge}>
-              <Text style={type.badge}>Oczekuje na odbiór</Text>
+              <Text style={type.badge}>{t('profile.pending')}</Text>
             </View>
             <View style={styles.cardRow}>
-              <Avatar name={pendingOrder.store.name} logoUrl={pendingOrder.store.logoUrl} />
+              <StoreAvatar name={pendingOrder.store.name} logoUrl={pendingOrder.store.logoUrl} size={layout.avatarMd} />
               <View style={styles.orderInfo}>
                 <Text style={type.cardTitle} numberOfLines={1}>
                   {pendingOrder.store.name}
                 </Text>
                 <Text style={[type.cardBody, styles.orderLine]}>
-                  Odbiór {formatDaySlash(pendingOrder.pickupStartTime)},{' '}
-                  {formatTime(pendingOrder.pickupStartTime)} - {formatTime(pendingOrder.pickupEndTime)}
+                  {t('profile.collectWindow', {
+                    window: fmt.slashWindow(pendingOrder.pickupStartTime, pendingOrder.pickupEndTime),
+                  })}
                 </Text>
               </View>
             </View>
@@ -126,14 +120,14 @@ export default function ProfileScreen() {
               activeOpacity={0.85}
               onPress={() => setSheetOpen(true)}
             >
-              <Text style={type.buttonLabel}>Dotknij, aby odebrać</Text>
+              <Text style={type.buttonLabel}>{t('profile.tapToCollect')}</Text>
             </TouchableOpacity>
           </View>
         )}
 
         {!pendingOrder && pastOrders.length === 0 && (
           <View style={styles.orderCard}>
-            <Text style={styles.emptyText}>Nie złożyłeś jeszcze żadnych zamówień</Text>
+            <Text style={styles.emptyText}>{t('profile.noOrders')}</Text>
           </View>
         )}
         {visiblePast.map((item) => (
@@ -145,13 +139,14 @@ export default function ProfileScreen() {
           style={styles.settingsSection}
           onLayout={(e) => setSettingsY(e.nativeEvent.layout.y)}
         >
-          <Text style={type.sectionTitle}>Ustawienia i pomoc</Text>
+          <Text style={type.sectionTitle}>{t('profile.settingsTitle')}</Text>
           <View style={styles.settingsMenu}>
-            <MenuRow icon="notifications-outline" text="Powiadomienia o nowych paczkach" />
-            <MenuRow icon="location-outline" text="Moje zapisane adresy" />
-            <MenuRow icon="card-outline" text="Metody płatności (Apple Pay / karty)" />
-            <MenuRow icon="help-buoy-outline" text="Pomoc i FAQ" />
-            <MenuRow icon="log-out-outline" text="Wyloguj się" danger last onPress={logout} />
+            <LanguageRow />
+            <MenuRow icon="notifications-outline" text={t('profile.menu.notifications')} />
+            <MenuRow icon="location-outline" text={t('profile.menu.addresses')} />
+            <MenuRow icon="card-outline" text={t('profile.menu.payments')} />
+            <MenuRow icon="help-buoy-outline" text={t('profile.menu.help')} />
+            <MenuRow icon="log-out-outline" text={t('profile.menu.logout')} danger last onPress={logout} />
           </View>
         </View>
 
@@ -182,28 +177,50 @@ function StatTile({ value, label }: { value: string; label: string }) {
   );
 }
 
-function Avatar({ name, logoUrl }: { name: string; logoUrl: string | null }) {
-  if (logoUrl) return <Image source={{ uri: logoUrl }} style={styles.avatar} />;
-  return (
-    <View style={[styles.avatar, styles.avatarFallback]}>
-      <Text style={styles.avatarText}>{initialsOf(name)}</Text>
-    </View>
-  );
-}
-
 function OrderCard({ item }: { item: OrderHistoryItem }) {
+  const fmt = useFormat();
   return (
     <View style={styles.orderCard}>
       <View style={styles.cardRow}>
-        <Avatar name={item.store.name} logoUrl={item.store.logoUrl} />
+        <StoreAvatar name={item.store.name} logoUrl={item.store.logoUrl} size={layout.avatarMd} />
         <View style={styles.orderInfo}>
           <Text style={type.cardTitle} numberOfLines={1}>
             {item.store.name}
           </Text>
           <Text style={[type.cardBody, styles.orderLine, { color: colors.grey }]}>
-            {STATUS_LABELS[item.status] || item.status} {formatDate(item.createdAt)}
+            {fmt.status(item.status)} {fmt.date(item.createdAt)}
           </Text>
         </View>
+      </View>
+    </View>
+  );
+}
+
+/** Рядок мови: показує поточну мову, а під ним два варіанти (працює і на web, без Alert). */
+function LanguageRow() {
+  const { lang, setLang, t } = useLang();
+  return (
+    <View style={styles.langRow}>
+      <View style={styles.langHeader}>
+        <View style={styles.menuIconWrap}>
+          <Ionicons name="language-outline" size={20} color={colors.teal} />
+        </View>
+        <Text style={styles.menuText}>{t('settings.language')}</Text>
+        <Text style={type.secondary}>{t(`lang.${lang}`)}</Text>
+      </View>
+      <View style={styles.langOptions}>
+        {LANGS.map((l: Lang) => (
+          <TouchableOpacity
+            key={l}
+            style={[styles.langOption, l === lang && styles.langOptionActive]}
+            onPress={() => setLang(l)}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityState={{ selected: l === lang }}
+          >
+            <Text style={[type.bodyMedium, l === lang && { color: colors.white }]}>{t(`lang.${l}`)}</Text>
+          </TouchableOpacity>
+        ))}
       </View>
     </View>
   );
@@ -222,20 +239,20 @@ function MenuRow({
   last?: boolean;
   onPress?: () => void;
 }) {
-  const color = danger ? '#DC2626' : colors.teal;
+  const color = danger ? colors.danger : colors.teal;
   return (
     <TouchableOpacity
       style={[styles.menuRow, last && { borderBottomWidth: 0 }]}
       onPress={onPress}
       activeOpacity={0.7}
     >
-      <View style={[styles.menuIconWrap, danger && { backgroundColor: '#FEE2E2' }]}>
+      <View style={[styles.menuIconWrap, danger && { backgroundColor: colors.tile }]}>
         <Ionicons name={icon} size={20} color={color} />
       </View>
-      <Text style={[styles.menuText, danger && { color: '#DC2626', fontFamily: fonts.bold }]}>
+      <Text numberOfLines={1} style={[styles.menuText, danger && { color: colors.danger, fontFamily: fonts.bold }]}>
         {text}
       </Text>
-      {!danger && <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />}
+      {!danger && <Ionicons name="chevron-forward" size={16} color={colors.grey} />}
     </TouchableOpacity>
   );
 }
@@ -280,8 +297,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     flexBasis: 'auto',
     minHeight: 56,
-    backgroundColor: colors.tile,
-    borderRadius: layout.tileRadius,
+    ...tileStyle,
     padding: 12,
     alignItems: 'flex-start',
   },
@@ -292,45 +308,24 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   orderCard: {
-    backgroundColor: colors.white,
-    borderRadius: layout.cardRadius,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    padding: 16,
+    ...cardStyle,
+    padding: layout.cardPadding,
     marginBottom: 14,
-    ...cardShadow,
   },
   pendingCard: {
     marginTop: 14, // місце під бейдж, що виступає над карткою
   },
   badge: {
+    ...pillOutline,
     position: 'absolute',
     top: -14,
     left: 16,
     backgroundColor: colors.white,
-    borderWidth: 1.5,
-    borderColor: colors.teal,
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 3,
   },
   cardRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-  avatarFallback: {
-    backgroundColor: colors.tile,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: font('bold', 16, colors.teal),
   orderInfo: {
     flex: 1,
     marginLeft: 12,
@@ -346,7 +341,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 14,
   },
-  emptyText: font('regular', 14, colors.grey),
+  emptyText: type.secondary,
   settingsSection: {
     marginTop: 18,
   },
@@ -358,6 +353,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.cardBorder,
   },
+  langRow: {
+    padding: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.divider,
+  },
+  langHeader: { flexDirection: 'row', alignItems: 'center' },
+  langOptions: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  langOption: {
+    flex: 1,
+    height: 40,
+    borderRadius: layout.pillRadius,
+    backgroundColor: colors.tile,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  langOptionActive: { backgroundColor: colors.teal },
   menuRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -375,11 +386,11 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   menuText: {
-    ...font('medium', 15, '#374151'),
+    ...type.bodyMedium,
     flex: 1,
   },
   footer: {
-    ...font('regular', 12, colors.grey),
+    ...type.caption,
     textAlign: 'center',
     marginTop: 20,
   },

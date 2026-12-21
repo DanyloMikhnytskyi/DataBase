@@ -11,6 +11,8 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ActiveOrderProvider } from '../src/context/ActiveOrderContext';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
+import { LanguageProvider, useT } from '../src/i18n';
+import { colors, fonts } from '../src/theme';
 
 // Тримаємо нативний сплеш, поки не завантажаться шрифти
 SplashScreen.preventAutoHideAsync();
@@ -54,40 +56,39 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <AuthProvider>
-      <ActiveOrderProvider>
-        <AuthGate />
-        <StatusBar style="dark" />
-        <Stack
-          screenOptions={{
-            headerStyle: {
-              backgroundColor: '#006253',
-            },
-            headerTintColor: '#FFFFFF',
-            headerTitleStyle: {
-              fontWeight: 'bold',
-            },
-          }}
-        >
-          <Stack.Screen name="login" options={{ headerShown: false }} />
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="store/[id]"
-            options={{
-              title: 'Szczegóły lokalu',
-              headerBackTitle: 'Wstecz',
-            }}
-          />
-          <Stack.Screen
-            name="order/[id]"
-            options={{
-              title: 'Twoje zamówienie',
-              headerBackTitle: 'Wstecz',
-            }}
-          />
-        </Stack>
-      </ActiveOrderProvider>
-      </AuthProvider>
+      <LanguageProvider>
+        <AuthProvider>
+          <ActiveOrderProvider>
+            <AuthGate />
+            <StatusBar style="dark" />
+            <RootStack />
+          </ActiveOrderProvider>
+        </AuthProvider>
+      </LanguageProvider>
     </SafeAreaProvider>
+  );
+}
+
+function RootStack() {
+  const t = useT();
+  return (
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.teal },
+        headerTintColor: colors.white,
+        headerTitleStyle: { fontFamily: fonts.bold },
+      }}
+    >
+      <Stack.Screen name="login" options={{ headerShown: false }} />
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen
+        name="store/[id]"
+        options={{ title: t('nav.storeDetails'), headerBackTitle: t('common.back') }}
+      />
+      <Stack.Screen
+        name="order/[id]"
+        options={{ title: t('nav.yourOrder'), headerBackTitle: t('common.back') }}
+      />
+    </Stack>
   );
 }

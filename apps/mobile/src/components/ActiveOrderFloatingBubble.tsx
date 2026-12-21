@@ -2,7 +2,6 @@ import React, { useEffect, useRef } from 'react';
 import {
   View,
   Text,
-  Image,
   TouchableOpacity,
   StyleSheet,
   Animated,
@@ -11,10 +10,15 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useActiveOrder } from '../context/ActiveOrderContext';
 import { OrderDetailsModal } from './OrderDetailsModal';
-import { formatTime } from '../utils/format';
+import { useFormat } from '../utils/format';
+import { useT } from '../i18n';
+import { StoreAvatar } from './StoreAvatar';
+import { colors, fonts, fontSize, layout } from '../theme';
 
 export const ActiveOrderFloatingBubble: React.FC = () => {
   const { activeOrder, openModal } = useActiveOrder();
+  const t = useT();
+  const fmt = useFormat();
 
   // Пульсуюча анімація зовнішнього кільця (Pulsing Halo)
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -76,8 +80,6 @@ export const ActiveOrderFloatingBubble: React.FC = () => {
     return null;
   }
 
-  const logoUrl = activeOrder.store.logoUrl;
-
   return (
     <>
       <Animated.View
@@ -104,18 +106,13 @@ export const ActiveOrderFloatingBubble: React.FC = () => {
           activeOpacity={0.88}
           onPress={openModal}
           style={styles.bubble}
+          accessibilityLabel={t('bubble.label')}
         >
-          {logoUrl ? (
-            <Image
-              source={{ uri: logoUrl }}
-              style={styles.storeLogo}
-              resizeMode="cover"
-            />
-          ) : (
-            <View style={styles.fallbackLogo}>
-              <Ionicons name="bag" size={26} color="#006253" />
-            </View>
-          )}
+          <StoreAvatar
+            name={activeOrder.store.name}
+            logoUrl={activeOrder.store.logoUrl}
+            size={layout.avatarLg}
+          />
 
           {/* Маленька зелена крапка активності */}
           <View style={styles.activeDot} />
@@ -123,8 +120,8 @@ export const ActiveOrderFloatingBubble: React.FC = () => {
 
         {/* Нижній бейдж з часом видачі */}
         <View style={styles.timeBadge}>
-          <Ionicons name="time" size={10} color="#FFFFFF" style={{ marginRight: 2 }} />
-          <Text style={styles.timeBadgeText}>{formatTime(activeOrder.pickupStartTime)}</Text>
+          <Ionicons name="time" size={10} color={colors.white} style={{ marginRight: 2 }} />
+          <Text style={styles.timeBadgeText}>{fmt.time(activeOrder.pickupStartTime)}</Text>
         </View>
       </Animated.View>
 
@@ -149,15 +146,15 @@ const styles = StyleSheet.create({
     width: 76,
     height: 76,
     borderRadius: 38,
-    backgroundColor: '#006253',
+    backgroundColor: colors.teal,
   },
   bubble: {
     width: 68,
     height: 68,
     borderRadius: 34,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.white,
     borderWidth: 3.5,
-    borderColor: '#006253',
+    borderColor: colors.teal,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
@@ -166,19 +163,6 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 14,
     overflow: 'hidden',
-  },
-  storeLogo: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-  },
-  fallbackLogo: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: '#E6F0ED',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   activeDot: {
     position: 'absolute',
@@ -189,17 +173,17 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     backgroundColor: '#10B981',
     borderWidth: 2,
-    borderColor: '#FFFFFF',
+    borderColor: colors.white,
   },
   timeBadge: {
     position: 'absolute',
     bottom: -6,
-    backgroundColor: '#006253',
+    backgroundColor: colors.teal,
     paddingHorizontal: 8,
     paddingVertical: 2.5,
     borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: '#FFFFFF',
+    borderColor: colors.white,
     flexDirection: 'row',
     alignItems: 'center',
     shadowColor: '#000',
@@ -209,8 +193,8 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   timeBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '800',
+    color: colors.white,
+    fontFamily: fonts.bold,
+    fontSize: fontSize.caption,
   },
 });

@@ -3,7 +3,6 @@ import {
   View,
   Text,
   Modal,
-  Image,
   TouchableOpacity,
   StyleSheet,
   Animated,
@@ -16,15 +15,20 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useActiveOrder } from '../context/ActiveOrderContext';
 import { OrderActions } from './OrderActions';
-import { formatPickupWindow, formatPrice } from '../utils/format';
+import { StoreAvatar } from './StoreAvatar';
+import { useT } from '../i18n';
+import { useFormat } from '../utils/format';
+import { cardStyle, colors, font, fontSize, layout, tileStyle, type } from '../theme';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const SLIDER_WIDTH = SCREEN_WIDTH - 48;
+const SLIDER_WIDTH = SCREEN_WIDTH - 2 * layout.screenPadding;
 const THUMB_SIZE = 54;
 const SWIPE_THRESHOLD = SLIDER_WIDTH - THUMB_SIZE - 10;
 
 export const OrderDetailsModal: React.FC = () => {
   const { activeOrder, isModalVisible, closeModal, redeemOrder, refresh } = useActiveOrder();
+  const t = useT();
+  const fmt = useFormat();
 
   const [isSuccess, setIsSuccess] = useState(false);
   const [isRedeeming, setIsRedeeming] = useState(false);
@@ -119,7 +123,7 @@ export const OrderDetailsModal: React.FC = () => {
     });
     if (url) {
       Linking.openURL(url).catch(() => {
-        Alert.alert('Mapy', activeOrder.store.address);
+        Alert.alert(t('modal.mapsTitle'), activeOrder.store.address);
       });
     }
   };
@@ -154,13 +158,11 @@ export const OrderDetailsModal: React.FC = () => {
           {/* Заголовок модального вікна */}
           <View style={styles.header}>
             <View>
-              <Text style={styles.headerTitle}>Aktywne zamówienie</Text>
-              <Text style={styles.headerSubtitle}>
-                Pokaż kod pracownikowi przy odbiorze
-              </Text>
+              <Text style={type.sheetTitle}>{t('modal.title')}</Text>
+              <Text style={styles.headerSubtitle}>{t('modal.subtitle')}</Text>
             </View>
             <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
-              <Ionicons name="close" size={20} color="#6B7280" />
+              <Ionicons name="close" size={20} color={colors.grey} />
             </TouchableOpacity>
           </View>
 
@@ -168,17 +170,15 @@ export const OrderDetailsModal: React.FC = () => {
             /* Екран успішного отримання (Celebration State) */
             <View style={styles.successContainer}>
               <View style={styles.successIconCircle}>
-                <Ionicons name="checkmark-done" size={44} color="#006253" />
+                <Ionicons name="checkmark-done" size={44} color={colors.teal} />
               </View>
-              <Text style={styles.successTitle}>Smacznego! 🎉</Text>
-              <Text style={styles.successDesc}>
-                Właśnie uratowałeś paczkę pysznego jedzenia przed zmarnowaniem. Dziękujemy!
-              </Text>
+              <Text style={type.sheetTitle}>{t('modal.successTitle')}</Text>
+              <Text style={styles.successDesc}>{t('modal.successBody')}</Text>
               <TouchableOpacity
                 onPress={handleClose}
                 style={styles.successCloseBtn}
               >
-                <Text style={styles.successCloseText}>Super, zamknij</Text>
+                <Text style={type.buttonLabel}>{t('modal.successClose')}</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -186,16 +186,9 @@ export const OrderDetailsModal: React.FC = () => {
             <View style={styles.content}>
               {/* Картка закладу та адреси */}
               <View style={styles.storeCard}>
-                {activeOrder.store.logoUrl ? (
-                  <Image
-                    source={{ uri: activeOrder.store.logoUrl }}
-                    style={styles.storeLogo}
-                  />
-                ) : (
-                  <View style={[styles.storeLogo, { backgroundColor: '#E6F0ED' }]} />
-                )}
+                <StoreAvatar name={activeOrder.store.name} logoUrl={activeOrder.store.logoUrl} size={layout.avatarMd} />
                 <View style={styles.storeInfo}>
-                  <Text style={styles.storeName}>{activeOrder.store.name}</Text>
+                  <Text style={type.cardTitle}>{activeOrder.store.name}</Text>
                   <Text style={styles.storeAddress} numberOfLines={1}>
                     {activeOrder.store.address}
                   </Text>
@@ -203,8 +196,8 @@ export const OrderDetailsModal: React.FC = () => {
                     onPress={handleOpenMap}
                     style={styles.mapButton}
                   >
-                    <Ionicons name="map-outline" size={13} color="#006253" />
-                    <Text style={styles.mapButtonText}>Wyznacz trasę</Text>
+                    <Ionicons name="map-outline" size={13} color={colors.teal} />
+                    <Text style={styles.mapButtonText}>{t('modal.route')}</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -212,46 +205,44 @@ export const OrderDetailsModal: React.FC = () => {
               {/* Вікно видачі */}
               <View style={styles.pickupWindowRow}>
                 <View style={styles.pickupTimeBox}>
-                  <Ionicons name="time" size={16} color="#006253" />
+                  <Ionicons name="time" size={16} color={colors.teal} />
                   <View style={{ marginLeft: 8 }}>
-                    <Text style={styles.pickupLabel}>Okno odbioru:</Text>
+                    <Text style={styles.pickupLabel}>{t('modal.pickupWindow')}</Text>
                     <Text style={styles.pickupValue}>
-                      {formatPickupWindow(activeOrder.pickupStartTime, activeOrder.pickupEndTime)}
+                      {fmt.pickupWindow(activeOrder.pickupStartTime, activeOrder.pickupEndTime)}
                     </Text>
                   </View>
                 </View>
                 <View style={styles.readyBadge}>
                   <View style={styles.pulseDot} />
-                  <Text style={styles.readyBadgeText}>
+                  <Text style={styles.readyBadgeText} numberOfLines={1}>
                     {activeOrder.status === 'RESERVED'
-                      ? 'Oczekuje na płatność'
+                      ? t('modal.awaitingPayment')
                       : activeOrder.pickupState === 'READY_NOW'
-                      ? 'Odbierz teraz'
+                      ? t('modal.readyNow')
                       : activeOrder.pickupState === 'OVERDUE'
-                      ? 'Czas odbioru minął'
-                      : 'Jeszcze nie czas odbioru'}
+                      ? t('modal.overdue')
+                      : t('modal.notYet')}
                   </Text>
                 </View>
               </View>
 
               {/* Великий цифровий код видачі (Ticket Card) */}
               <View style={styles.ticketCard}>
-                <Text style={styles.ticketLabel}>KOD ODBIORU W SKLEPIE</Text>
+                <Text style={styles.ticketLabel}>{t('modal.ticketLabel')}</Text>
                 <View style={styles.codeContainer}>
                   <Text style={styles.codeText}>{activeOrder.pickupCode}</Text>
                 </View>
-                <Text style={styles.ticketHint}>
-                  Kasjer potwierdzi ten numer przed wydaniem paczki
-                </Text>
+                <Text style={styles.ticketHint}>{t('modal.ticketHint')}</Text>
 
                 <View style={styles.ticketDashes} />
 
                 <View style={styles.bagDetailsRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.bagTitle}>{activeOrder.bag.title}</Text>
-                    <Text style={styles.bagQty}>Ilość: {activeOrder.quantity} szt.</Text>
+                    <Text style={styles.bagQty}>{t('modal.quantity', { count: activeOrder.quantity })}</Text>
                   </View>
-                  <Text style={styles.bagPrice}>{formatPrice(activeOrder.totalPrice)}</Text>
+                  <Text style={styles.bagPrice}>{fmt.price(activeOrder.totalPrice)}</Text>
                 </View>
               </View>
 
@@ -272,9 +263,7 @@ export const OrderDetailsModal: React.FC = () => {
 
                     {/* Підказка під повзунком */}
                     <Text style={styles.sliderHintText}>
-                      {isRedeeming
-                        ? 'Potwierdzanie...'
-                        : 'Przesuń przy odbiorze w sklepie >>>'}
+                      {isRedeeming ? t('modal.confirming') : t('modal.swipe')}
                     </Text>
 
                     {/* Повзунок (Thumb) */}
@@ -287,7 +276,7 @@ export const OrderDetailsModal: React.FC = () => {
                         },
                       ]}
                     >
-                      <Ionicons name="arrow-forward" size={24} color="#006253" />
+                      <Ionicons name="arrow-forward" size={24} color={colors.teal} />
                     </Animated.View>
                   </View>
                 </View>
@@ -308,23 +297,18 @@ export const OrderDetailsModal: React.FC = () => {
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    backgroundColor: colors.backdrop,
     justifyContent: 'flex-end',
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
   },
   sheetContainer: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingHorizontal: 20,
+    backgroundColor: colors.white,
+    borderTopLeftRadius: layout.sheetRadius,
+    borderTopRightRadius: layout.sheetRadius,
+    paddingHorizontal: layout.screenPadding,
     paddingBottom: Platform.OS === 'ios' ? 36 : 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    elevation: 20,
   },
   dragHandleWrapper: {
     alignItems: 'center',
@@ -334,7 +318,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 5,
     borderRadius: 3,
-    backgroundColor: '#E5E7EB',
+    backgroundColor: colors.cardBorder,
   },
   header: {
     flexDirection: 'row',
@@ -342,23 +326,17 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '900',
-    color: '#111827',
+    borderBottomColor: colors.divider,
   },
   headerSubtitle: {
-    fontSize: 12,
-    color: '#6B7280',
+    ...type.secondary,
     marginTop: 2,
   },
   closeButton: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: colors.tile,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -366,33 +344,17 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   storeCard: {
+    ...cardStyle,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F9FAFB',
-    borderRadius: 16,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#F3F4F6',
-  },
-  storeLogo: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
+    padding: layout.cardPadding,
   },
   storeInfo: {
     marginLeft: 12,
     flex: 1,
   },
-  storeName: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#111827',
-  },
   storeAddress: {
-    fontSize: 12,
-    color: '#6B7280',
+    ...type.secondary,
     marginTop: 1,
   },
   mapButton: {
@@ -402,91 +364,78 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   mapButtonText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#006253',
+    ...font('medium', fontSize.secondary, colors.teal),
   },
   pickupWindowRow: {
+    ...tileStyle,
+    borderRadius: layout.cardRadius,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#E6F0ED',
-    borderRadius: 14,
-    padding: 10,
+    padding: 12,
     marginTop: 12,
+    gap: 8,
   },
   pickupTimeBox: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
   },
   pickupLabel: {
-    fontSize: 10,
-    color: '#004D3C',
-    fontWeight: '600',
+    ...type.caption,
     textTransform: 'uppercase',
   },
   pickupValue: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#006253',
+    ...type.bodyMedium,
   },
   readyBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 8,
+    backgroundColor: colors.white,
+    paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 20,
+    borderRadius: layout.pillRadius,
     gap: 5,
+    flexShrink: 1,
   },
   pulseDot: {
     width: 7,
     height: 7,
     borderRadius: 4,
-    backgroundColor: '#10B981',
+    backgroundColor: colors.teal,
   },
   readyBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#006253',
+    ...font('medium', fontSize.caption, colors.teal),
+    flexShrink: 1,
   },
   ticketCard: {
-    backgroundColor: '#006253',
-    borderRadius: 20,
-    padding: 16,
+    backgroundColor: colors.teal,
+    borderRadius: layout.tileRadius,
+    padding: layout.cardPadding,
     marginTop: 14,
     alignItems: 'center',
-    shadowColor: '#006253',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 6,
   },
   ticketLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#A7F3D0',
+    ...font('bold', fontSize.caption, colors.white),
     letterSpacing: 1.2,
   },
   codeContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.white,
     paddingHorizontal: 24,
     paddingVertical: 10,
-    borderRadius: 14,
+    borderRadius: layout.cardRadius,
     marginVertical: 10,
-    borderWidth: 2,
-    borderColor: '#D1FAE5',
   },
   codeText: {
-    fontSize: 32,
-    fontWeight: '900',
+    // великий код видачі: свідомо поза шкалою fontSize
+    fontSize: 28,
     letterSpacing: 4,
-    color: '#006253',
+    color: colors.teal,
     fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontWeight: '700',
   },
   ticketHint: {
-    fontSize: 11,
-    color: '#E6F0ED',
+    ...font('regular', fontSize.caption, colors.white),
     textAlign: 'center',
   },
   ticketDashes: {
@@ -494,7 +443,7 @@ const styles = StyleSheet.create({
     height: 1,
     borderStyle: 'dashed',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.25)',
+    borderColor: 'rgba(255,255,255,0.35)',
     marginVertical: 12,
   },
   bagDetailsRow: {
@@ -502,21 +451,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     width: '100%',
+    gap: 8,
   },
   bagTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#FFFFFF',
+    ...font('bold', fontSize.secondary, colors.white),
   },
   bagQty: {
-    fontSize: 11,
-    color: '#D1FAE5',
+    ...font('regular', fontSize.caption, colors.white),
     marginTop: 2,
   },
   bagPrice: {
-    fontSize: 18,
-    fontWeight: '900',
-    color: '#FDE68A',
+    ...font('bold', fontSize.section, colors.white),
   },
   sliderContainer: {
     marginTop: 18,
@@ -525,7 +470,7 @@ const styles = StyleSheet.create({
   sliderTrack: {
     width: SLIDER_WIDTH,
     height: THUMB_SIZE + 6,
-    backgroundColor: '#E5E7EB',
+    backgroundColor: colors.tile,
     borderRadius: (THUMB_SIZE + 6) / 2,
     justifyContent: 'center',
     padding: 3,
@@ -537,29 +482,26 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     bottom: 0,
-    backgroundColor: '#006253',
+    backgroundColor: colors.teal,
     borderRadius: (THUMB_SIZE + 6) / 2,
   },
   sliderHintText: {
     position: 'absolute',
     alignSelf: 'center',
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#4B5563',
-    letterSpacing: 0.2,
+    ...font('medium', fontSize.secondary, colors.grey),
   },
   sliderThumb: {
     width: THUMB_SIZE,
     height: THUMB_SIZE,
     borderRadius: THUMB_SIZE / 2,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.2,
     shadowRadius: 4,
-    elevation: 5,
+    elevation: 4,
   },
   successContainer: {
     paddingVertical: 32,
@@ -569,34 +511,23 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: '#D1FAE5',
+    backgroundColor: colors.tile,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
   },
-  successTitle: {
-    fontSize: 24,
-    fontWeight: '900',
-    color: '#111827',
-  },
   successDesc: {
-    fontSize: 13,
-    color: '#6B7280',
+    ...type.secondary,
     textAlign: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: layout.screenPadding,
     marginTop: 8,
     lineHeight: 19,
   },
   successCloseBtn: {
     marginTop: 24,
-    backgroundColor: '#006253',
+    backgroundColor: colors.teal,
     paddingHorizontal: 32,
     paddingVertical: 14,
-    borderRadius: 16,
-  },
-  successCloseText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '800',
+    borderRadius: layout.pillRadius,
   },
 });

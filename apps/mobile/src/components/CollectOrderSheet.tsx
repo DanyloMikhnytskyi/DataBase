@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Animated,
-  Image,
   LayoutChangeEvent,
   Modal,
   PanResponder,
@@ -13,10 +12,12 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, font, type } from '../theme';
+import { colors, font, fontSize, type, layout, cardStyle } from '../theme';
+import { StoreAvatar } from './StoreAvatar';
+import { useT } from '../i18n';
 import type { ActiveOrder } from '../types';
 import { api } from '../services/api';
-import { formatPrice } from '../utils/format';
+import { useFormat } from '../utils/format';
 import { useActiveOrder } from '../context/ActiveOrderContext';
 
 export interface CollectOrderSheetProps {
@@ -28,27 +29,10 @@ export interface CollectOrderSheetProps {
 const KNOB = 56;
 const THRESHOLD = 0.85;
 
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase())
-    .join('');
-}
-
-function Avatar({ name, uri, size }: { name: string; uri: string | null; size: number }) {
-  const box = { width: size, height: size, borderRadius: size / 2 };
-  if (uri) return <Image source={{ uri }} style={[styles.avatarImg, box]} />;
-  return (
-    <View style={[styles.avatarFallback, box]}>
-      <Text style={font('bold', size / 2.8, colors.white)}>{initials(name)}</Text>
-    </View>
-  );
-}
-
 export function CollectOrderSheet({ visible, order, onClose }: CollectOrderSheetProps) {
   const insets = useSafeAreaInsets();
+  const t = useT();
+  const fmt = useFormat();
   const { refresh } = useActiveOrder();
 
   const [snap, setSnap] = useState<ActiveOrder | null>(null);
@@ -88,13 +72,13 @@ export function CollectOrderSheet({ visible, order, onClose }: CollectOrderSheet
       await api.collectOrder(orderId.current);
       setCollected(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Nie udało się odebrać zamówienia');
+      setError(e instanceof Error ? e.message : t('collect.failed'));
       Animated.spring(x, { toValue: 0, useNativeDriver: false }).start();
     } finally {
       setLoading(false);
       busy.current = false;
     }
-  }, [x]);
+  }, [x, t]);
 
   const panResponder = useMemo(
     () =>
@@ -152,7 +136,7 @@ export function CollectOrderSheet({ visible, order, onClose }: CollectOrderSheet
     : 1;
 
   const address =
-    snap && /polska/i.test(snap.store.address) ? snap.store.address : `${snap?.store.address}, Polska`;
+    snap && /polska|poland/i.test(snap.store.address) ? snap.store.address : `${snap?.store.address}, ${t('collect.country')}`;
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
@@ -162,13 +146,13 @@ export function CollectOrderSheet({ visible, order, onClose }: CollectOrderSheet
           <Pressable style={styles.closeBtn} onPress={close} hitSlop={12}>
             <Ionicons name="close" size={24} color={colors.black} />
           </Pressable>
-          <Text style={[type.sheetTitle, styles.title]}>Zamówienie do odebrania</Text>
+          <Text style={[type.sheetTitle, styles.title]}>{t('collect.title')}</Text>
 
           {snap && !collected && (
             <>
               <View style={styles.card}>
                 <View style={styles.center}>
-                  <Avatar name={snap.store.name} uri={snap.store.logoUrl} size={56} />
+                  <StoreAvatar name={snap.store.name} logoUrl={snap.store.logoUrl} size={layout.avatarLg} />
                   <Text style={[type.cardTitle, styles.centerText, styles.storeName]}>
                     {snap.store.name}
                   </Text>
@@ -180,15 +164,15 @@ export function CollectOrderSheet({ visible, order, onClose }: CollectOrderSheet
                     {snap.quantity}x {snap.bag.title}
                   </Text>
                   <View style={styles.priceCol}>
-                    <Text style={type.price}>{formatPrice(snap.bag.discountedPrice)}</Text>
-                    <Text style={font('regular', 12)}>za paczkę</Text>
+                    <Text style={type.price}>{fmt.price(snap.bag.discountedPrice)}</Text>
+                    <Text style={type.caption}>{t('collect.perBag')}</Text>
                   </View>
                 </View>
               </View>
 
               <View style={styles.warning}>
                 <Ionicons name="alert-circle-outline" size={22} color={colors.black} />
-                <Text style={type.body17}>Przesuń tylko w obecności personelu</Text>
+                <Text style={type.body17}>{t('collect.staffWarning')}</Text>
               </View>
 
               <View style={styles.track} onLayout={onTrackLayout}>
@@ -198,7 +182,7 @@ export function CollectOrderSheet({ visible, order, onClose }: CollectOrderSheet
                   adjustsFontSizeToFit
                   minimumFontScale={0.8}
                 >
-                  {snap.status === 'RESERVED' ? 'Najpierw opłać zamówienie' : 'Przesuń, aby odebrać'}
+                  {snap.status === 'RESERVED' ? t('collect.payFirst') : t('collect.swipe')}
                 </Animated.Text>
                 <Animated.View
                   style={[styles.knob, { transform: [{ translateX: x }] }]}
@@ -215,7 +199,7 @@ export function CollectOrderSheet({ visible, order, onClose }: CollectOrderSheet
               {error && <Text style={styles.error}>{error}</Text>}
 
               <Text style={[type.orderNumber, styles.orderNumber]}>
-                NR ZAMÓWIENIA {snap.pickupCode}
+                {t('collect.orderNo')} {snap.pickupCode}
               </Text>
             </>
           )}
@@ -224,13 +208,13 @@ export function CollectOrderSheet({ visible, order, onClose }: CollectOrderSheet
             <>
               <View style={styles.confirmedRow}>
                 <View style={styles.qtyCircle}>
-                  <Text style={font('bold', 15, colors.white)}>{snap.quantity}x</Text>
+                  <Text style={font('bold', fontSize.body, colors.white)}>{snap.quantity}x</Text>
                 </View>
                 <View style={styles.confirmedInfo}>
                   <Text style={type.cardTitle}>{snap.bag.title}</Text>
-                  <Text style={font('regular', 15, colors.grey)}>{snap.store.name}</Text>
+                  <Text style={type.secondary}>{snap.store.name}</Text>
                   <View style={styles.chip}>
-                    <Text style={font('bold', 13, colors.white)}>{snap.pickupCode}</Text>
+                    <Text style={font('bold', fontSize.secondary, colors.white)}>{snap.pickupCode}</Text>
                   </View>
                 </View>
               </View>
@@ -239,9 +223,9 @@ export function CollectOrderSheet({ visible, order, onClose }: CollectOrderSheet
                 <View style={styles.checkCircle}>
                   <Ionicons name="checkmark" size={36} color={colors.white} />
                 </View>
-                <Text style={[font('medium', 17), styles.confirmedTitle]}>Odbiór potwierdzony</Text>
-                <Text style={[font('regular', 15, colors.grey), styles.centerText]}>
-                  Pokaż to personelowi sklepu, aby odebrać posiłek!
+                <Text style={[type.sectionTitle, styles.confirmedTitle]}>{t('collect.confirmed')}</Text>
+                <Text style={[type.secondary, styles.centerText]}>
+                  {t('collect.showStaff')}
                 </Text>
               </View>
             </>
@@ -257,18 +241,16 @@ const styles = StyleSheet.create({
   backdrop: { backgroundColor: colors.backdrop },
   sheet: {
     backgroundColor: colors.white,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingHorizontal: 12,
+    borderTopLeftRadius: layout.sheetRadius,
+    borderTopRightRadius: layout.sheetRadius,
+    paddingHorizontal: layout.screenPadding,
     paddingTop: 16,
   },
   closeBtn: { position: 'absolute', top: 16, right: 16, zIndex: 2 },
   title: { textAlign: 'center', marginTop: 4, marginBottom: 20, paddingHorizontal: 32 },
   card: {
-    borderWidth: 1,
-    borderColor: colors.sheetCardBorder,
-    borderRadius: 12,
-    padding: 16,
+    ...cardStyle,
+    padding: layout.cardPadding,
   },
   center: { alignItems: 'center' },
   centerText: { textAlign: 'center' },
@@ -287,7 +269,6 @@ const styles = StyleSheet.create({
   },
   track: {
     height: KNOB,
-    marginHorizontal: 12,
     borderRadius: KNOB / 2,
     borderWidth: 2,
     borderColor: colors.teal,
@@ -307,10 +288,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  error: { ...font('regular', 13, '#C62828'), textAlign: 'center', marginTop: 10 },
+  error: { ...font('regular', fontSize.secondary, colors.danger), textAlign: 'center', marginTop: 10 },
   orderNumber: { textAlign: 'center', marginTop: 12 },
-  avatarImg: { backgroundColor: colors.tile },
-  avatarFallback: { backgroundColor: colors.teal, alignItems: 'center', justifyContent: 'center' },
   confirmedRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 },
   qtyCircle: {
     width: 40,
