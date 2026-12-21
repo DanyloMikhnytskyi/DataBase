@@ -6,6 +6,8 @@ import {
   TouchableOpacity,
   StyleSheet,
   Platform,
+  Image,
+  Share,
 } from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,7 +18,7 @@ import { useLang, useT, LANGS, type Lang } from '../../src/i18n';
 import { StoreAvatar } from '../../src/components/StoreAvatar';
 import { useActiveOrder } from '../../src/context/ActiveOrderContext';
 import { CollectOrderSheet } from '../../src/components/CollectOrderSheet';
-import { colors, fonts, type, layout, cardStyle, tileStyle, pillOutline } from '../../src/theme';
+import { colors, fonts, font, type, layout, cardStyle, cardShadow, tileStyle, pillOutline } from '../../src/theme';
 import type { OrderHistoryItem } from '../../src/types';
 
 // Форма множини: 1 -> one, 2-4 -> few, 5+ -> many (але 12-14 -> many). В англійській усі три однакові.
@@ -56,7 +58,8 @@ export default function ProfileScreen() {
   const pastOrders = orderHistory.filter(
     (o) => o.status === 'COLLECTED' && o.id !== pendingOrder?.id
   );
-  const visiblePast = showAll ? pastOrders : pastOrders.slice(0, 1);
+  // На екрані профілю показуємо лише замовлення до відбору; минулі — тільки після «See all»
+  const visiblePast = showAll ? pastOrders : [];
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -90,7 +93,7 @@ export default function ProfileScreen() {
         {/* Замовлення */}
         <View style={styles.sectionTitleRow}>
           <Text style={type.sectionTitle}>{t('profile.yourOrders')}</Text>
-          {pastOrders.length > 1 && (
+          {pastOrders.length > 0 && (
             <TouchableOpacity onPress={() => setShowAll((v) => !v)} hitSlop={8}>
               <Text style={type.link}>{showAll ? t('profile.showLess') : t('profile.seeAll')}</Text>
             </TouchableOpacity>
@@ -134,6 +137,9 @@ export default function ProfileScreen() {
           <OrderCard key={item.id} item={item} />
         ))}
 
+        {/* Банер «запроси друга» */}
+        <VoucherBanner />
+
         {/* Налаштування і допомога */}
         <View
           style={styles.settingsSection}
@@ -161,6 +167,49 @@ export default function ProfileScreen() {
         onClose={() => setSheetOpen(false)}
       />
     </SafeAreaView>
+  );
+}
+
+// Фото: Unsplash (безкоштовна ліцензія), «Four friends enjoying a picnic in the park»
+const VOUCHER_PHOTO = 'https://images.unsplash.com/photo-1758274533219-cc0ef0af4f60?w=900&q=80';
+
+/** Банер «Unlock a voucher»: запрошення друга через системне меню «Поділитися». */
+function VoucherBanner() {
+  const t = useT();
+  const invite = async () => {
+    try {
+      await Share.share({ message: t('profile.voucher.share') });
+    } catch {
+      // web без navigator.share або користувач закрив меню — нічого не робимо
+    }
+  };
+  return (
+    <TouchableOpacity
+      style={styles.voucherCard}
+      activeOpacity={0.9}
+      onPress={invite}
+      accessibilityRole="button"
+      accessibilityLabel={t('profile.voucher.title')}
+    >
+      <Image source={{ uri: VOUCHER_PHOTO }} style={styles.voucherPhoto} resizeMode="cover" />
+      {/* М'який перехід від «неба» до фото */}
+      <View style={styles.voucherFade} pointerEvents="none" />
+      <View style={styles.voucherContent}>
+        <View style={styles.voucherPill}>
+          <Text style={styles.voucherPillText}>{t('profile.voucher.pill')}</Text>
+        </View>
+        <Text style={styles.voucherTitle}>{t('profile.voucher.title')}</Text>
+        <Text style={styles.voucherBody}>{t('profile.voucher.body')}</Text>
+      </View>
+      <TouchableOpacity
+        style={styles.voucherArrow}
+        activeOpacity={0.8}
+        onPress={invite}
+        accessibilityLabel={t('profile.voucher.pill')}
+      >
+        <Ionicons name="arrow-forward" size={22} color={colors.black} />
+      </TouchableOpacity>
+    </TouchableOpacity>
   );
 }
 
@@ -257,6 +306,10 @@ function MenuRow({
   );
 }
 
+const VOUCHER_GREEN = '#0E3B2E';
+const VOUCHER_SKY = '#DCE7EA';
+const VOUCHER_SKY_LIGHT = '#EAF1F2';
+
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
@@ -342,6 +395,72 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   emptyText: type.secondary,
+  voucherCard: {
+    width: '100%',
+    aspectRatio: 1 / 1.2, // висота ≈ 1.2 × ширина
+    borderRadius: 24,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    backgroundColor: VOUCHER_SKY,
+    backgroundImage: `linear-gradient(180deg, ${VOUCHER_SKY} 0%, ${VOUCHER_SKY_LIGHT} 45%)`,
+    ...cardShadow,
+    marginTop: 4,
+    marginBottom: 14,
+  },
+  voucherPhoto: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: '60%',
+  },
+  voucherFade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: '40%',
+    height: 56,
+    backgroundImage: `linear-gradient(180deg, ${VOUCHER_SKY_LIGHT} 0%, rgba(234,241,242,0) 100%)`,
+  },
+  voucherContent: {
+    padding: 20,
+  },
+  voucherPill: {
+    alignSelf: 'flex-start',
+    borderWidth: 1.5,
+    borderColor: VOUCHER_GREEN,
+    borderRadius: 20,
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+  },
+  voucherPillText: {
+    ...font('medium', 13, VOUCHER_GREEN),
+    textTransform: 'uppercase',
+  },
+  voucherTitle: {
+    ...font('bold', 30, VOUCHER_GREEN),
+    textTransform: 'uppercase',
+    letterSpacing: -0.5,
+    lineHeight: 32,
+    marginTop: 14,
+  },
+  voucherBody: {
+    ...font('regular', 15, VOUCHER_GREEN),
+    lineHeight: 21,
+    marginTop: 6,
+  },
+  voucherArrow: {
+    position: 'absolute',
+    right: 16,
+    bottom: 16,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#6FE3A5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   settingsSection: {
     marginTop: 18,
   },
