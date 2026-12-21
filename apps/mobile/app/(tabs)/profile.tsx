@@ -170,8 +170,8 @@ export default function ProfileScreen() {
   );
 }
 
-// Фото: Unsplash (безкоштовна ліцензія), «Four friends enjoying a picnic in the park»
-const VOUCHER_PHOTO = 'https://images.unsplash.com/photo-1758274533219-cc0ef0af4f60?w=900&q=80';
+// Фото для банера (локальний файл; лише для навчального демо, не для публікації)
+const VOUCHER_PHOTO = require('../../assets/voucher.jpg');
 
 /** Банер «Unlock a voucher»: запрошення друга через системне меню «Поділитися». */
 function VoucherBanner() {
@@ -191,7 +191,7 @@ function VoucherBanner() {
       accessibilityRole="button"
       accessibilityLabel={t('profile.voucher.title')}
     >
-      <Image source={{ uri: VOUCHER_PHOTO }} style={styles.voucherPhoto} resizeMode="cover" />
+      <Image source={VOUCHER_PHOTO} style={styles.voucherPhoto} resizeMode="cover" />
       {/* М'який перехід від «неба» до фото */}
       <View style={styles.voucherFade} pointerEvents="none" />
       <View style={styles.voucherContent}>
@@ -413,6 +413,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    width: '100%', // інакше web бере ширину файлу (329px) і праворуч лишається смуга
     height: '60%',
   },
   voucherFade: {
