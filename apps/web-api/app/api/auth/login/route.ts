@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma, hashPassword, verifyPassword } from '@tgtg/database';
+import { resetDemoOrderOnLogin } from '@/lib/demo';
 import { ApiError, errorResponse } from '@/lib/errors';
 import { signToken } from '@/lib/token';
 import { parseBody } from '@/lib/validation';
@@ -28,6 +29,8 @@ export async function POST(request: NextRequest) {
     }
 
     if (!(await verifyPassword(password, user.passwordHash))) throw invalidCredentials();
+
+    await resetDemoOrderOnLogin(user); // лише demo-акаунт і лише з DEMO_RESET_ON_LOGIN=true
 
     const publicUser = { id: user.id, email: user.email, name: user.name, role: user.role };
     return NextResponse.json({

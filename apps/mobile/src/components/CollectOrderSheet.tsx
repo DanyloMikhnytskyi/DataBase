@@ -36,7 +36,7 @@ export interface CollectOrderSheetProps {
 
 const KNOB = 56;
 const THRESHOLD = 0.85;
-const LOWER_MIN_HEIGHT = 215; // нижній блок однаковий до і після підтвердження: верх листа не стрибає
+const LOWER_MIN_HEIGHT = 195; // нижній блок однаковий до і після підтвердження: верх листа не стрибає
 const OVERLAY_DELAY = 150; // ms від відпускання до темного шару (на відео - ще до кінця пігулки)
 const MIN_OVERLAY = 350; // ms мінімум показувати темний шар
 const COLLECT_TIMEOUT = 15000; // fetch сам не має таймауту
@@ -168,10 +168,8 @@ export function CollectOrderSheet({ order, onCollected, onCollectFailed, onClose
       Animated.timing(done, { toValue: 1, duration: 230, useNativeDriver: NATIVE }),
     ]).start();
 
-    // Запит іде одразу. Батько перемикає екран під темним шаром, навіть якщо лист вже розмонтовано.
-    const request = withTimeout(api.collectOrder(snap.id), COLLECT_TIMEOUT, t('collect.failed')).then((r) => {
-      cb.current.onCollected(r);
-    });
+    // Запит іде одразу, але екран позаду перемикаємо вже під темним шаром (як на відео)
+    const request = withTimeout(api.collectOrder(snap.id), COLLECT_TIMEOUT, t('collect.failed'));
     request.catch(() => {}); // без unhandled rejection, поки чекаємо нижче
 
     await wait(OVERLAY_DELAY);
@@ -179,7 +177,8 @@ export function CollectOrderSheet({ order, onCollected, onCollectFailed, onClose
     setPhase('processing');
     const shown = wait(MIN_OVERLAY); // темний шар видно однаково довго і при успіху, і при помилці
     try {
-      await request;
+      const result = await request;
+      if (alive.current) cb.current.onCollected(result);
       await shown;
       if (!alive.current) return;
       setConfirmed(true);
@@ -389,18 +388,19 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: layout.sheetRadius,
     borderTopRightRadius: layout.sheetRadius,
     paddingHorizontal: layout.screenPadding,
-    paddingTop: 16,
+    paddingTop: 12,
   },
-  closeBtn: { position: 'absolute', top: 16, right: 16, zIndex: 2 },
-  title: { textAlign: 'center', marginTop: 4, marginBottom: 20, paddingHorizontal: 32 },
+  closeBtn: { position: 'absolute', top: 12, right: 16, zIndex: 2 },
+  title: { textAlign: 'center', marginTop: 4, marginBottom: 16, paddingHorizontal: 32 },
   card: { ...cardStyle, padding: layout.cardPadding },
   center: { alignItems: 'center' },
   centerText: { textAlign: 'center' },
   storeName: { marginTop: 10 },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.divider, marginVertical: 14 },
-  itemRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  itemTitle: { flex: 1 },
-  priceCol: { alignItems: 'flex-end' },
+  // назва і ціна по центру картки, як і заклад над ними; довга назва переноситься
+  itemRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16 },
+  itemTitle: { flexShrink: 1 },
+  priceCol: { alignItems: 'center' },
   lower: { minHeight: LOWER_MIN_HEIGHT },
   warning: {
     flexDirection: 'row',

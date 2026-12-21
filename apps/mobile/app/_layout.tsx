@@ -10,6 +10,7 @@ import { Stack, useRouter, useSegments, useRootNavigationState } from 'expo-rout
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ActiveOrderProvider } from '../src/context/ActiveOrderContext';
+import { CollectProvider } from '../src/context/CollectContext';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import { LanguageProvider, useT } from '../src/i18n';
 import { colors, fonts } from '../src/theme';
@@ -61,7 +62,9 @@ export default function RootLayout() {
           <ActiveOrderProvider>
             <AuthGate />
             <StatusBar style="dark" />
-            <RootStack />
+            <CollectProvider>
+              <RootStack />
+            </CollectProvider>
           </ActiveOrderProvider>
         </AuthProvider>
       </LanguageProvider>
@@ -87,7 +90,14 @@ function RootStack() {
         options={{ title: t('nav.storeDetails'), headerBackTitle: t('common.back') }}
       />
       {/* Власна шапка на самому екрані (потрібна шторці, що накриває весь екран) */}
-      <Stack.Screen name="order/[id]" options={{ headerShown: false }} />
+      <Stack.Screen
+        name="order/[id]"
+        // Після свайпу екран з'являється під шторкою: плавна поява замість виїзду збоку
+        options={({ route }) => ({
+          headerShown: false,
+          animation: (route.params as { via?: string } | undefined)?.via === 'collect' ? 'fade' : 'default',
+        })}
+      />
     </Stack>
   );
 }

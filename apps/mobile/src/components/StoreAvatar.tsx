@@ -13,7 +13,7 @@ const initials = (name: string) =>
     .map((w) => w.charAt(0).toUpperCase())
     .join('');
 
-/** Логотип закладу в білому колі; якщо картинки немає або вона не завантажилась, показуємо ініціали. */
+/** Логотип закладу на все коло; якщо картинки немає або вона не завантажилась, показуємо ініціали. */
 export function StoreAvatar({ name, logoUrl, size = layout.avatarMd, style }: StoreAvatarProps) {
   const [failed, setFailed] = useState(false);
   const uri = resolveAssetUrl(logoUrl);
@@ -23,7 +23,7 @@ export function StoreAvatar({ name, logoUrl, size = layout.avatarMd, style }: St
       {uri && !failed ? (
         <Image
           source={{ uri }}
-          resizeMode="contain"
+          resizeMode="cover" // логотип заповнює все коло, як в оригіналі
           onError={() => setFailed(true)}
           style={{ width: inner, height: inner, borderRadius: inner / 2 }}
         />

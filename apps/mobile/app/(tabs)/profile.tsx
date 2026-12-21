@@ -18,6 +18,7 @@ import { useFormat } from '../../src/utils/format';
 import { useLang, useT, LANGS, type Lang } from '../../src/i18n';
 import { StoreAvatar } from '../../src/components/StoreAvatar';
 import { useActiveOrder } from '../../src/context/ActiveOrderContext';
+import { useCollect } from '../../src/context/CollectContext';
 import { colors, fonts, font, type, layout, cardStyle, cardShadow, tileStyle, pillOutline } from '../../src/theme';
 import type { OrderHistoryItem } from '../../src/types';
 
@@ -37,6 +38,7 @@ export default function ProfileScreen() {
   const fmt = useFormat();
   const [showAll, setShowAll] = useState(false);
   const router = useRouter();
+  const { openCollect } = useCollect();
 
   // Захист від подвійного тапу: замок знімається, коли профіль знову в фокусі
   const navigating = useRef(false);
@@ -45,10 +47,10 @@ export default function ProfileScreen() {
       navigating.current = false;
     }, [])
   );
-  const openOrder = (orderId: string, collect?: boolean) => {
+  const openOrder = (orderId: string) => {
     if (navigating.current) return;
     navigating.current = true;
-    router.push({ pathname: '/order/[id]', params: collect ? { id: orderId, collect: '1' } : { id: orderId } });
+    router.push({ pathname: '/order/[id]', params: { id: orderId } });
   };
 
   // Кнопка-шестерня прокручує екран до розділу налаштувань
@@ -134,7 +136,10 @@ export default function ProfileScreen() {
             <TouchableOpacity
               style={styles.collectButton}
               activeOpacity={0.85}
-              onPress={() => openOrder(pendingOrder.id, pendingOrder.status === 'PAID')}
+              onPress={() =>
+                // оплачене — шторка поверх профілю; неоплачене — екран замовлення з кнопкою оплати
+                pendingOrder.status === 'PAID' ? openCollect(pendingOrder) : openOrder(pendingOrder.id)
+              }
             >
               <Text style={type.buttonLabel}>{t('profile.tapToCollect')}</Text>
             </TouchableOpacity>

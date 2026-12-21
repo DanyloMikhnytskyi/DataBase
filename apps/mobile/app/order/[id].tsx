@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -10,87 +10,37 @@ import {
   Platform,
   StyleSheet,
 } from 'react-native';
-import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useActiveOrder } from '../../src/context/ActiveOrderContext';
+import { useCollect } from '../../src/context/CollectContext';
 import { OrderActions } from '../../src/components/OrderActions';
-import { CollectOrderSheet } from '../../src/components/CollectOrderSheet';
 import { StoreAvatar } from '../../src/components/StoreAvatar';
 import { useT } from '../../src/i18n';
 import { useFormat } from '../../src/utils/format';
-import type { ActiveOrder, OrderStatusResult } from '../../src/types';
+import type { ActiveOrder } from '../../src/types';
 import { cardStyle, colors, font, layout, type } from '../../src/theme';
 
 const STAR_GREEN = '#359973';
 
 export default function OrderScreen() {
-  const { id, collect } = useLocalSearchParams<{ id: string; collect?: string }>();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const { activeOrders, orderHistory, stores, error, isLoading, refresh } = useActiveOrder();
+  const { openCollect, withCollected } = useCollect();
+  const { activeOrders, orderHistory, stores, error, isLoading } = useActiveOrder();
   const t = useT();
   const fmt = useFormat();
-
-  const [sheetOpen, setSheetOpen] = useState(false);
-  // Локальне «видано»: екран позаду шторки стає COLLECTED одразу після відповіді API,
-  // не чекаючи на refresh()
-  const [flipped, setFlipped] = useState<{ id: string; collectedAt: string } | null>(null);
 
   // Історія містить усі статуси, тому при переході active -> history замовлення не зникає
   const found: ActiveOrder | null =
     activeOrders.find((o) => o.id === id) ?? orderHistory.find((o) => o.id === id) ?? null;
-  const order: ActiveOrder | null =
-    found && flipped?.id === found.id && found.status !== 'COLLECTED'
-      ? { ...found, status: 'COLLECTED', collectedAt: flipped.collectedAt }
-      : found;
-
-  // Автовідкриття шторки після переходу з профілю (?collect=1)
-  const autoOpened = useRef(false);
-  const canAutoOpen = collect === '1' && order?.status === 'PAID';
-  useEffect(() => {
-    if (!canAutoOpen || autoOpened.current) return;
-    const open = () => {
-      if (autoOpened.current) return;
-      autoOpened.current = true;
-      setSheetOpen(true);
-      router.setParams({ collect: undefined }); // перезавантаження не має відкривати шторку знову
-    };
-    // native-stack надсилає transitionEnd на iOS/Android; на web — ні, тому запасний таймер
-    const off = (navigation as any).addListener('transitionEnd', (e: any) => {
-      if (!e.data?.closing) open();
-    });
-    const timer = setTimeout(open, Platform.OS === 'web' ? 100 : 700);
-    return () => {
-      off();
-      clearTimeout(timer);
-    };
-  }, [canAutoOpen, navigation, router]);
-
-  // Неоплачене замовлення: прибираємо параметр, щоб шторка не вискочила сама одразу після оплати
-  const dropCollectParam = collect === '1' && !!order && order.status !== 'PAID';
-  useEffect(() => {
-    if (dropCollectParam) router.setParams({ collect: undefined });
-  }, [dropCollectParam, router]);
+  const order = found && withCollected(found);
 
   const goBack = () => {
     if (router.canGoBack()) router.back();
     else router.replace('/(tabs)/profile');
-  };
-
-  const onCollected = (result: OrderStatusResult) => {
-    if (!order) return;
-    setFlipped({ id: order.id, collectedAt: result.collectedAt ?? new Date().toISOString() });
-    void refresh();
-  };
-  const onCollectFailed = () => {
-    void refresh();
-  };
-  const onClosed = () => {
-    setSheetOpen(false);
-    // перший refresh міг не вдатися: контекст ще не знає, що замовлення видано
-    if (flipped && found?.status !== 'COLLECTED') void refresh();
   };
 
   // До першого завантаження (контекст ще порожній) показуємо спінер, а не «не знайдено»
@@ -117,9 +67,6 @@ export default function OrderScreen() {
 
   return (
     <View style={styles.root}>
-      {/* Свайп «назад» на iOS конкурує зі свайпом кнопки у шторці */}
-      <Stack.Screen options={{ gestureEnabled: !sheetOpen }} />
-
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <TouchableOpacity
           style={styles.backButton}
@@ -137,19 +84,9 @@ export default function OrderScreen() {
         {order.status === 'COLLECTED' ? (
           <CollectedBody order={order} />
         ) : (
-          <PendingBody order={order} onTapToCollect={() => setSheetOpen(true)} />
+          <PendingBody order={order} onTapToCollect={() => openCollect(order)} />
         )}
       </ScrollView>
-
-      {/* Завжди останній child кореня: тоді шторка накриває і шапку, і вміст */}
-      {sheetOpen && (
-        <CollectOrderSheet
-          order={order}
-          onCollected={onCollected}
-          onCollectFailed={onCollectFailed}
-          onClosed={onClosed}
-        />
-      )}
     </View>
   );
 }
