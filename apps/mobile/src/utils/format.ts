@@ -38,3 +38,9 @@ export const formatPrice = (value: number | string | null | undefined): string =
   const n = Number(value ?? 0);
   return `${(Number.isFinite(n) ? n : 0).toFixed(2).replace('.', ',')} zł`;
 };
+
+/** День і місяць через скісну риску: «21/12» */
+export const formatDaySlash = (iso: string): string => {
+  const d = new Date(iso);
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+};

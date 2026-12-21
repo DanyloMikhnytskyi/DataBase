@@ -1,10 +1,12 @@
 import React from 'react';
 import { View, StyleSheet, Platform } from 'react-native';
-import { Tabs } from 'expo-router';
+import { Tabs, usePathname } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { fonts } from '../../src/theme';
 import { ActiveOrderFloatingBubble } from '../../src/components/ActiveOrderFloatingBubble';
 
 export default function TabLayout() {
+  const pathname = usePathname();
   return (
     <View style={styles.container}>
       <Tabs
@@ -26,7 +28,7 @@ export default function TabLayout() {
           },
           tabBarLabelStyle: {
             fontSize: 11,
-            fontWeight: '600',
+            fontFamily: fonts.medium,
           },
           headerShown: false,
         }}
@@ -89,7 +91,7 @@ export default function TabLayout() {
       </Tabs>
 
       {/* Плаваючий круглий віджет активного замовлення поверх усіх 4 вкладок */}
-      <ActiveOrderFloatingBubble />
+      {pathname !== '/profile' && <ActiveOrderFloatingBubble />}
     </View>
   );
 }

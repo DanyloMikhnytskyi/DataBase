@@ -12,11 +12,11 @@ import type { ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../src/context/AuthContext';
-import { formatDate, STATUS_LABELS } from '../../src/utils/format';
+import { formatDate, formatDaySlash, formatTime, STATUS_LABELS } from '../../src/utils/format';
 import { useActiveOrder } from '../../src/context/ActiveOrderContext';
+import { CollectOrderSheet } from '../../src/components/CollectOrderSheet';
+import { colors, font, fonts, type, layout, cardShadow } from '../../src/theme';
 import type { OrderHistoryItem } from '../../src/types';
-
-const BRAND = '#00664F';
 
 // Польська множина: 1 zamówienie, 2–4 zamówienia, 5+ zamówień (але 22 zamówienia)
 function plural(n: number, one: string, few: string, many: string): string {
@@ -38,9 +38,10 @@ function initialsOf(name: string): string {
 }
 
 export default function ProfileScreen() {
-  const { openModal, activeOrder, orderHistory } = useActiveOrder();
+  const { activeOrders, orderHistory } = useActiveOrder();
   const { user, logout } = useAuth();
   const [showAll, setShowAll] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   // Кнопка-шестерня прокручує екран до розділу налаштувань
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -54,13 +55,15 @@ export default function ProfileScreen() {
   const storesCount = new Set(realOrders.map((o) => o.store.id)).size;
   const savedTotal = realOrders.reduce((sum, o) => sum + o.savedAmount, 0);
 
-  // API віддає історію від найновішого замовлення.
-  // За замовчуванням показуємо останнє завершене (активне вже є в банері вище).
-  const latestDone = orderHistory.find((o) => o.status === 'COLLECTED') ?? orderHistory[0];
-  const visibleOrders = showAll ? orderHistory : latestDone ? [latestDone] : [];
+  // Замовлення, яке очікує на відбір
+  const pendingOrder =
+    activeOrders.find((o) => o.status === 'PAID' || o.status === 'RESERVED') ?? null;
 
-  const hasActiveOrder =
-    activeOrder && (activeOrder.status === 'RESERVED' || activeOrder.status === 'PAID');
+  // Минулі замовлення: лише видані (COLLECTED), від найновішого (API так і віддає)
+  const pastOrders = orderHistory.filter(
+    (o) => o.status === 'COLLECTED' && o.id !== pendingOrder?.id
+  );
+  const visiblePast = showAll ? pastOrders : pastOrders.slice(0, 1);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -80,7 +83,7 @@ export default function ProfileScreen() {
             accessibilityLabel="Ustawienia"
             onPress={() => scrollRef.current?.scrollTo({ y: settingsY, animated: true })}
           >
-            <Ionicons name="settings-outline" size={24} color="#111827" />
+            <Ionicons name="settings-outline" size={26} color="#000" />
           </TouchableOpacity>
         </View>
 
@@ -91,46 +94,58 @@ export default function ProfileScreen() {
           <StatTile value={`${Math.round(savedTotal)} zł`} label="zaoszczędzono" />
         </View>
 
-        {/* Активне замовлення — швидкий банер */}
-        {hasActiveOrder && (
-          <TouchableOpacity style={styles.activeOrderBanner} activeOpacity={0.85} onPress={openModal}>
-            <View style={styles.activeDot} />
-            <View style={{ marginLeft: 10, flex: 1 }}>
-              <Text style={styles.activeBannerTitle} numberOfLines={1}>
-                Aktywne zamówienie: {activeOrder.store.name}
-              </Text>
-              <Text style={styles.activeBannerSub}>
-                Kod odbioru {activeOrder.pickupCode} • Dotknij, aby zobaczyć
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={BRAND} />
-          </TouchableOpacity>
-        )}
-
         {/* Замовлення */}
         <View style={styles.sectionTitleRow}>
-          <Text style={styles.sectionTitle}>Twoje zamówienia</Text>
-          {orderHistory.length > 1 && (
+          <Text style={type.sectionTitle}>Twoje zamówienia</Text>
+          {pastOrders.length > 1 && (
             <TouchableOpacity onPress={() => setShowAll((v) => !v)} hitSlop={8}>
-              <Text style={styles.seeAll}>{showAll ? 'Zwiń' : 'Zobacz wszystkie'}</Text>
+              <Text style={type.link}>{showAll ? 'Zwiń' : 'Zobacz wszystkie'}</Text>
             </TouchableOpacity>
           )}
         </View>
 
-        {orderHistory.length === 0 ? (
+        {pendingOrder && (
+          <View style={[styles.orderCard, styles.pendingCard]}>
+            <View style={styles.badge}>
+              <Text style={type.badge}>Oczekuje na odbiór</Text>
+            </View>
+            <View style={styles.cardRow}>
+              <Avatar name={pendingOrder.store.name} logoUrl={pendingOrder.store.logoUrl} />
+              <View style={styles.orderInfo}>
+                <Text style={type.cardTitle} numberOfLines={1}>
+                  {pendingOrder.store.name}
+                </Text>
+                <Text style={[type.cardBody, styles.orderLine]}>
+                  Odbiór {formatDaySlash(pendingOrder.pickupStartTime)},{' '}
+                  {formatTime(pendingOrder.pickupStartTime)} - {formatTime(pendingOrder.pickupEndTime)}
+                </Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={styles.collectButton}
+              activeOpacity={0.85}
+              onPress={() => setSheetOpen(true)}
+            >
+              <Text style={type.buttonLabel}>Dotknij, aby odebrać</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {!pendingOrder && pastOrders.length === 0 && (
           <View style={styles.orderCard}>
             <Text style={styles.emptyText}>Nie złożyłeś jeszcze żadnych zamówień</Text>
           </View>
-        ) : (
-          visibleOrders.map((item) => <OrderCard key={item.id} item={item} />)
         )}
+        {visiblePast.map((item) => (
+          <OrderCard key={item.id} item={item} />
+        ))}
 
         {/* Налаштування і допомога */}
         <View
           style={styles.settingsSection}
           onLayout={(e) => setSettingsY(e.nativeEvent.layout.y)}
         >
-          <Text style={styles.sectionTitle}>Ustawienia i pomoc</Text>
+          <Text style={type.sectionTitle}>Ustawienia i pomoc</Text>
           <View style={styles.settingsMenu}>
             <MenuRow icon="notifications-outline" text="Powiadomienia o nowych paczkach" />
             <MenuRow icon="location-outline" text="Moje zapisane adresy" />
@@ -144,6 +159,12 @@ export default function ProfileScreen() {
 
         <View style={{ height: 100 }} />
       </ScrollView>
+
+      <CollectOrderSheet
+        visible={sheetOpen}
+        order={pendingOrder}
+        onClose={() => setSheetOpen(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -151,12 +172,21 @@ export default function ProfileScreen() {
 function StatTile({ value, label }: { value: string; label: string }) {
   return (
     <View style={styles.statTile}>
-      <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
+      <Text style={type.statNumber} numberOfLines={1} adjustsFontSizeToFit>
         {value}
       </Text>
-      <Text style={styles.statLabel} numberOfLines={1}>
+      <Text style={type.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
         {label}
       </Text>
+    </View>
+  );
+}
+
+function Avatar({ name, logoUrl }: { name: string; logoUrl: string | null }) {
+  if (logoUrl) return <Image source={{ uri: logoUrl }} style={styles.avatar} />;
+  return (
+    <View style={[styles.avatar, styles.avatarFallback]}>
+      <Text style={styles.avatarText}>{initialsOf(name)}</Text>
     </View>
   );
 }
@@ -164,20 +194,16 @@ function StatTile({ value, label }: { value: string; label: string }) {
 function OrderCard({ item }: { item: OrderHistoryItem }) {
   return (
     <View style={styles.orderCard}>
-      {item.store.logoUrl ? (
-        <Image source={{ uri: item.store.logoUrl }} style={styles.orderAvatar} />
-      ) : (
-        <View style={[styles.orderAvatar, styles.orderAvatarFallback]}>
-          <Text style={styles.orderAvatarText}>{initialsOf(item.store.name)}</Text>
+      <View style={styles.cardRow}>
+        <Avatar name={item.store.name} logoUrl={item.store.logoUrl} />
+        <View style={styles.orderInfo}>
+          <Text style={type.cardTitle} numberOfLines={1}>
+            {item.store.name}
+          </Text>
+          <Text style={[type.cardBody, styles.orderLine, { color: colors.grey }]}>
+            {STATUS_LABELS[item.status] || item.status} {formatDate(item.createdAt)}
+          </Text>
         </View>
-      )}
-      <View style={styles.orderInfo}>
-        <Text style={styles.orderStore} numberOfLines={1}>
-          {item.store.name}
-        </Text>
-        <Text style={styles.orderStatus}>
-          {STATUS_LABELS[item.status] || item.status} {formatDate(item.createdAt)}
-        </Text>
       </View>
     </View>
   );
@@ -196,7 +222,7 @@ function MenuRow({
   last?: boolean;
   onPress?: () => void;
 }) {
-  const color = danger ? '#DC2626' : BRAND;
+  const color = danger ? '#DC2626' : colors.teal;
   return (
     <TouchableOpacity
       style={[styles.menuRow, last && { borderBottomWidth: 0 }]}
@@ -206,7 +232,9 @@ function MenuRow({
       <View style={[styles.menuIconWrap, danger && { backgroundColor: '#FEE2E2' }]}>
         <Ionicons name={icon} size={20} color={color} />
       </View>
-      <Text style={[styles.menuText, danger && { color: '#DC2626', fontWeight: '700' }]}>{text}</Text>
+      <Text style={[styles.menuText, danger && { color: '#DC2626', fontFamily: fonts.bold }]}>
+        {text}
+      </Text>
       {!danger && <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />}
     </TouchableOpacity>
   );
@@ -215,12 +243,12 @@ function MenuRow({
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.pageBg,
     paddingTop: Platform.OS === 'android' ? 24 : 0,
   },
   scroll: {
     paddingTop: 16,
-    paddingHorizontal: 20,
+    paddingHorizontal: layout.screenPadding,
   },
   header: {
     flexDirection: 'row',
@@ -229,68 +257,33 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   greeting: {
+    ...type.greeting,
     flex: 1,
-    fontSize: 32,
-    fontWeight: '800',
-    color: '#111827',
     marginRight: 12,
   },
   gearButton: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#F2F2F2',
+    backgroundColor: colors.gearBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
   statsRow: {
     flexDirection: 'row',
-    gap: 10,
-    marginBottom: 28,
+    gap: 8,
+    marginBottom: 30,
   },
   statTile: {
-    flex: 1,
-    backgroundColor: '#F2F2F2',
-    borderRadius: 16,
-    paddingVertical: 16,
-    paddingHorizontal: 4,
-    alignItems: 'center',
-  },
-  statValue: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: BRAND,
-  },
-  statLabel: {
-    fontSize: 12,
-    color: '#6B7280',
-    marginTop: 4,
-  },
-  activeOrderBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#E6F0ED',
-    marginBottom: 24,
+    // Ширина за вмістом + рівний розподіл решти: «zaoszczędzono» (16pt) не влазить у 1/3 ширини 375pt
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 'auto',
+    minHeight: 56,
+    backgroundColor: colors.tile,
+    borderRadius: layout.tileRadius,
     padding: 12,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: BRAND,
-  },
-  activeDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: BRAND,
-  },
-  activeBannerTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#004D3C',
-  },
-  activeBannerSub: {
-    fontSize: 11,
-    color: '#065F46',
-    marginTop: 1,
+    alignItems: 'flex-start',
   },
   sectionTitleRow: {
     flexDirection: 'row',
@@ -298,102 +291,96 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 14,
   },
-  sectionTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#111827',
-  },
-  seeAll: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: BRAND,
-    textDecorationLine: 'underline',
-  },
   orderCard: {
+    backgroundColor: colors.white,
+    borderRadius: layout.cardRadius,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    padding: 16,
+    marginBottom: 14,
+    ...cardShadow,
+  },
+  pendingCard: {
+    marginTop: 14, // місце під бейдж, що виступає над карткою
+  },
+  badge: {
+    position: 'absolute',
+    top: -14,
+    left: 16,
+    backgroundColor: colors.white,
+    borderWidth: 1.5,
+    borderColor: colors.teal,
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 3,
+  },
+  cardRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 16,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
   },
-  orderAvatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.cardBorder,
   },
-  orderAvatarFallback: {
-    backgroundColor: '#E6F0ED',
+  avatarFallback: {
+    backgroundColor: colors.tile,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  orderAvatarText: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: BRAND,
-  },
+  avatarText: font('bold', 16, colors.teal),
   orderInfo: {
     flex: 1,
-    marginLeft: 14,
+    marginLeft: 12,
   },
-  orderStore: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#111827',
+  orderLine: {
+    marginTop: 2,
   },
-  orderStatus: {
-    fontSize: 14,
-    color: '#4B5563',
-    marginTop: 4,
+  collectButton: {
+    height: 40,
+    borderRadius: layout.pillRadius,
+    backgroundColor: colors.teal,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
   },
-  emptyText: {
-    color: '#6B7280',
-    fontSize: 13,
-  },
+  emptyText: font('regular', 14, colors.grey),
   settingsSection: {
     marginTop: 18,
   },
   settingsMenu: {
     marginTop: 14,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
+    backgroundColor: colors.white,
+    borderRadius: layout.cardRadius,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#F0F2F1',
+    borderColor: colors.cardBorder,
   },
   menuRow: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: colors.divider,
   },
   menuIconWrap: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#E6F0ED',
+    backgroundColor: colors.tile,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
   menuText: {
+    ...font('medium', 15, '#374151'),
     flex: 1,
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#374151',
   },
   footer: {
+    ...font('regular', 12, colors.grey),
     textAlign: 'center',
-    fontSize: 11,
-    color: '#9CA3AF',
     marginTop: 20,
   },
 });

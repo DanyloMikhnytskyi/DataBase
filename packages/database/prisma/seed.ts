@@ -47,7 +47,7 @@ async function main() {
       id: 'usr_customer_1',
       email: 'customer@tgtg.local',
       passwordHash: demoPasswordHash,
-      name: 'Jakub Nowak',
+      name: 'Stanislav Nowak',
       phone: '+48501234567',
       role: UserRole.CUSTOMER,
       latitude: 51.1100, // Rynek, Wrocław
@@ -155,6 +155,18 @@ async function main() {
             pickupEndTime: laterTodayEnd,
             isActive: true,
           },
+          {
+            // Минулий пакет для історії: було N, 1 продано, решта не продана -> залишок 0, вікно минуло.
+            id: 'bag_supermarket_past',
+            title: 'Paczka niespodzianka: Dania gotowe i sałatki',
+            description: 'Zestaw gotowych dań z poprzedniego tygodnia.',
+            originalPrice: 60.0,
+            discountedPrice: 20.0,
+            quantityAvailable: 0,
+            pickupStartTime: at(-74),
+            pickupEndTime: at(-71),
+            isActive: false,
+          },
         ],
       },
     },
@@ -186,12 +198,24 @@ async function main() {
             pickupEndTime: tomorrowEnd,
             isActive: true,
           },
+          {
+            // Минулий пакет для історії: було N, 1 продано, решта не продана -> залишок 0, вікно минуло.
+            id: 'bag_cafe_past',
+            title: 'Paczka niespodzianka: Desery i kanapki',
+            description: 'Sernik i kanapka z poprzedniego tygodnia.',
+            originalPrice: 50.0,
+            discountedPrice: 18.0,
+            quantityAvailable: 0,
+            pickupStartTime: at(-146),
+            pickupEndTime: at(-143),
+            isActive: false,
+          },
         ],
       },
     },
   });
 
-  // Заклад, з якого демо-клієнт уже купив пакет (історія + обране одночасно).
+  // Заклад, з якого демо-клієнт має оплачене замовлення (обране одночасно).
   // Вікно видачі — сьогодні 13:00–22:30 за часом Варшави.
   const sushiPickupStart = warsawToday(13, 0);
   const sushiPickupEnd = warsawToday(22, 30);
@@ -227,6 +251,18 @@ async function main() {
             pickupEndTime: sushiPickupEnd,
             isActive: true,
           },
+          {
+            // Минулий пакет для історії: було N, 1 продано, решта не продана -> залишок 0, вікно минуло.
+            id: 'bag_sushi_lunch',
+            title: 'Zestaw Sake Maki 24 szt.',
+            description: 'Maki z łososiem z poprzedniego dnia.',
+            originalPrice: 145.0,
+            discountedPrice: 48.7,
+            quantityAvailable: 0,
+            pickupStartTime: at(-50),
+            pickupEndTime: at(-48.5),
+            isActive: false,
+          },
         ],
       },
     },
@@ -249,79 +285,48 @@ async function main() {
   });
 
   // 4. Замовлення. Залишок quantityAvailable узгоджений з ними:
-  //    bag_bakery_mix: було 5, одне оплачене замовлення -> лишилось 4.
-  //    bag_bakery_yesterday: було 3, одне видане -> решта не продана, залишок 0.
+  //    bag_bakery_mix: було 4, замовлень немає -> 4.
+  //    bag_sushi_philadelphia: було 5, одне оплачене замовлення -> лишилось 4.
+  //    Минулі пакети (неактивні): 1 видане замовлення, решта не продана -> залишок 0.
+  //    Статистика демо-клієнта: 5 замовлень, 4 заклади, економія 347,00 zł.
 
-  // 4.1. PAID на пакет «готовий зараз» — на ньому можна показати видачу (collect)
-  const paidOrder = await prisma.order.create({
-    data: {
-      userId: customerUser.id,
-      bagId: 'bag_bakery_mix',
-      quantity: 1,
-      totalPrice: 15.0,
-      status: OrderStatus.PAID,
-      pickupCode: 'TGTG-4HW9PD',
-    },
-  });
-  await prisma.payment.create({
-    data: {
-      orderId: paidOrder.id,
-      amount: 15.0,
-      method: PaymentMethod.CARD,
-      status: PaymentStatus.SUCCEEDED,
-      paidAt: at(-1),
-    },
-  });
+  // Допоміжна функція: замовлення + успішна оплата на суму замовлення
+  async function createOrder(
+    bagId: string,
+    price: number,
+    status: OrderStatus,
+    pickupCode: string,
+    createdAt: Date,
+    method: PaymentMethod
+  ) {
+    const order = await prisma.order.create({
+      data: { userId: customerUser.id, bagId, quantity: 1, totalPrice: price, status, pickupCode, createdAt },
+    });
+    await prisma.payment.create({
+      data: {
+        orderId: order.id,
+        amount: price,
+        method,
+        status: PaymentStatus.SUCCEEDED,
+        paidAt: createdAt,
+      },
+    });
+  }
 
-  // 4.2. COLLECTED — для історії замовлень
-  const collectedOrder = await prisma.order.create({
-    data: {
-      userId: customerUser.id,
-      bagId: 'bag_bakery_yesterday',
-      quantity: 1,
-      totalPrice: 14.0,
-      status: OrderStatus.COLLECTED,
-      pickupCode: 'TGTG-2MXE8R',
-      createdAt: at(-30),
-    },
-  });
-  await prisma.payment.create({
-    data: {
-      orderId: collectedOrder.id,
-      amount: 14.0,
-      method: PaymentMethod.APPLE_PAY,
-      status: PaymentStatus.SUCCEEDED,
-      paidAt: at(-29),
-    },
-  });
-
-  // 4.3. COLLECTED сьогодні — пакет Sushi HUB (заклад водночас в обраному)
-  // Замовлення зроблене о 13:30, якщо цей час уже минув, інакше — 5 хвилин тому
+  // 4.1. PAID — пакет Sushi HUB, чекає на видачу (collect).
+  // Замовлення зроблене о 13:30 за Варшавою, а якщо цей час ще не настав — 5 хвилин тому
   const sushiOrderedAt = new Date(
     Math.min(sushiPickupStart.getTime() + 30 * 60 * 1000, now.getTime() - 5 * 60 * 1000)
   );
-  const sushiOrder = await prisma.order.create({
-    data: {
-      userId: customerUser.id,
-      bagId: 'bag_sushi_philadelphia',
-      quantity: 1,
-      totalPrice: 74.3,
-      status: OrderStatus.COLLECTED,
-      pickupCode: 'TGTG-8SHB26',
-      createdAt: sushiOrderedAt,
-    },
-  });
-  await prisma.payment.create({
-    data: {
-      orderId: sushiOrder.id,
-      amount: 74.3,
-      method: PaymentMethod.CARD,
-      status: PaymentStatus.SUCCEEDED,
-      paidAt: sushiOrderedAt,
-    },
-  });
+  await createOrder('bag_sushi_philadelphia', 74.3, OrderStatus.PAID, '3CXEASB36XDK0', sushiOrderedAt, PaymentMethod.CARD);
 
-  console.log('✅ Створено улюблені, оплачене та видане замовлення');
+  // 4.2. COLLECTED — історія замовлень (по одному на заклад, у кожному минулий пакет)
+  await createOrder('bag_sushi_lunch', 48.7, OrderStatus.COLLECTED, '7KQ2XMH4RT9WB', at(-51), PaymentMethod.CARD);
+  await createOrder('bag_bakery_yesterday', 14.0, OrderStatus.COLLECTED, '2MXE8RV5NJ3PA', at(-30), PaymentMethod.APPLE_PAY);
+  await createOrder('bag_supermarket_past', 20.0, OrderStatus.COLLECTED, '9HDW4CK6QZ2LS', at(-72), PaymentMethod.CARD);
+  await createOrder('bag_cafe_past', 18.0, OrderStatus.COLLECTED, '5TPB8YG3MF7EU', at(-144), PaymentMethod.APPLE_PAY);
+
+  console.log('✅ Створено улюблені, оплачене та видані замовлення');
   console.log('🎉 Наповнення успішно завершено!');
   console.log('   Демо-акаунти: customer@tgtg.local / owner@tgtg.local, пароль demo1234');
 }

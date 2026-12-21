@@ -1,9 +1,19 @@
 import React, { useEffect } from 'react';
+import * as SplashScreen from 'expo-splash-screen';
+import {
+  useFonts,
+  DMSans_400Regular,
+  DMSans_500Medium,
+  DMSans_700Bold,
+} from '@expo-google-fonts/dm-sans';
 import { Stack, useRouter, useSegments, useRootNavigationState } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ActiveOrderProvider } from '../src/context/ActiveOrderContext';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
+
+// Тримаємо нативний сплеш, поки не завантажаться шрифти
+SplashScreen.preventAutoHideAsync();
 
 /**
  * Охоронець навігації: без токена показуємо екран входу,
@@ -29,6 +39,19 @@ function AuthGate() {
 }
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    DMSans_400Regular,
+    DMSans_500Medium,
+    DMSans_700Bold,
+  });
+
+  useEffect(() => {
+    if (fontsLoaded || fontError) SplashScreen.hideAsync();
+  }, [fontsLoaded, fontError]);
+
+  // При помилці шрифтів продовжуємо із системним шрифтом
+  if (!fontsLoaded && !fontError) return null;
+
   return (
     <SafeAreaProvider>
       <AuthProvider>
