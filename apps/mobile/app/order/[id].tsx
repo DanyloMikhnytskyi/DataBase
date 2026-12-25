@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -6,330 +6,444 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Share,
-  StyleSheet,
-  SafeAreaView,
+  Linking,
   Platform,
+  StyleSheet,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useActiveOrder } from '../../src/context/ActiveOrderContext';
+import { useCollect } from '../../src/context/CollectContext';
 import { OrderActions } from '../../src/components/OrderActions';
-import { formatPickupWindow, formatPrice, STATUS_LABELS } from '../../src/utils/format';
+import { StoreAvatar } from '../../src/components/StoreAvatar';
+import { useT } from '../../src/i18n';
+import { useFormat } from '../../src/utils/format';
+import type { ActiveOrder } from '../../src/types';
+import { cardStyle, colors, font, layout, type } from '../../src/theme';
+
+const STAR_GREEN = '#359973';
 
 export default function OrderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { activeOrders, isLoading } = useActiveOrder();
+  const insets = useSafeAreaInsets();
+  const { openCollect, withCollected } = useCollect();
+  const { activeOrders, orderHistory, stores, error, isLoading } = useActiveOrder();
+  const t = useT();
+  const fmt = useFormat();
 
-  // Окремого запиту «замовлення за id» немає — шукаємо серед активних
-  const currentOrder = activeOrders.find((o) => o.id === id) || null;
+  // Історія містить усі статуси, тому при переході active -> history замовлення не зникає
+  const found: ActiveOrder | null =
+    activeOrders.find((o) => o.id === id) ?? orderHistory.find((o) => o.id === id) ?? null;
+  const order = found && withCollected(found);
 
-  const handleShare = async () => {
-    if (!currentOrder) return;
-    try {
-      await Share.share({
-        message: `Mój kod odbioru paczki niespodzianki w "${currentOrder.store.name}": ${currentOrder.pickupCode}`,
-      });
-    } catch (e) {
-      console.log(e);
-    }
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/profile');
   };
 
-  if (isLoading) {
+  // До першого завантаження (контекст ще порожній) показуємо спінер, а не «не знайдено»
+  const notLoadedYet = !found && stores.length === 0 && !error;
+  if (isLoading || notLoadedYet) {
     return (
       <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#006253" />
+        <ActivityIndicator size="large" color={colors.teal} />
       </View>
     );
   }
 
-  if (!currentOrder) {
+  if (!order) {
     return (
       <View style={styles.centerContainer}>
-        <Text style={styles.statusTitle}>Nie znaleziono zamówienia</Text>
-        <Text style={styles.statusSub}>Zostało już zrealizowane, anulowane lub nie należy do Ciebie</Text>
-        <TouchableOpacity onPress={() => router.replace('/(tabs)')} style={[styles.homeBtn, { marginTop: 16, flex: 0, paddingHorizontal: 24 }]}>
-          <Text style={styles.homeBtnText}>Strona główna</Text>
+        <Text style={type.sheetTitle}>{t('order.notFound')}</Text>
+        <Text style={styles.notFoundHint}>{t('order.notFoundHint')}</Text>
+        <TouchableOpacity onPress={() => router.replace('/(tabs)')} style={styles.homeBtn}>
+          <Text style={type.buttonLabel}>{t('order.home')}</Text>
         </TouchableOpacity>
       </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <View style={styles.root}>
+      <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={goBack}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel={t('common.back')}
+        >
+          <Ionicons name="arrow-back" size={24} color={colors.black} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>{t('nav.yourOrder')}</Text>
+      </View>
+
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-        {/* Статус підтвердження */}
-        <View style={styles.statusBox}>
-          <View style={styles.checkCircle}>
-            <Ionicons name="checkmark-circle" size={42} color="#006253" />
-          </View>
-          <Text style={styles.statusTitle}>
-            {currentOrder.status === 'RESERVED' ? 'Zamówienie zarezerwowane' : 'Zamówienie: ' + (STATUS_LABELS[currentOrder.status] || '').toLowerCase()}
-          </Text>
-          <Text style={styles.statusSub}>
-            Pokaż ten kod pracownikowi lokalu przy odbiorze
-          </Text>
-        </View>
-
-        {/* Цифровий квиток із кодом видачі */}
-        <View style={styles.ticketCard}>
-          <Text style={styles.ticketSub}>TWÓJ CYFROWY KOD ODBIORU</Text>
-          <View style={styles.codeBadge}>
-            <Text style={styles.codeText}>{currentOrder.pickupCode}</Text>
-          </View>
-          <Text style={styles.ticketHint}>
-            Pracownik sprawdzi ten numer w systemie kasowym
-          </Text>
-        </View>
-
-        {/* Деталі закладу */}
-        <View style={styles.card}>
-          <Text style={styles.cardLabel}>MIEJSCE I CZAS ODBIORU</Text>
-          <Text style={styles.storeName}>{currentOrder.store.name}</Text>
-          <Text style={styles.storeAddress}>{currentOrder.store.address}</Text>
-
-          <View style={styles.pickupTimeRow}>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Ionicons name="time" size={18} color="#006253" />
-              <View style={{ marginLeft: 8 }}>
-                <Text style={styles.pickupLabel}>Okno odbioru:</Text>
-                <Text style={styles.pickupTime}>
-                  {formatPickupWindow(currentOrder.pickupStartTime, currentOrder.pickupEndTime)}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.readyBadge}>
-              <Text style={styles.readyBadgeText}>{STATUS_LABELS[currentOrder.status]}</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Склад замовлення */}
-        <View style={styles.card}>
-          <Text style={styles.cardLabel}>SZCZEGÓŁY ZAMÓWIENIA</Text>
-          <View style={styles.bagRow}>
-            <View style={{ flex: 1, paddingRight: 8 }}>
-              <Text style={styles.bagTitle}>{currentOrder.bag.title}</Text>
-              <Text style={styles.bagQty}>Ilość: {currentOrder.quantity} szt.</Text>
-            </View>
-            <Text style={styles.bagPrice}>{formatPrice(currentOrder.totalPrice)}</Text>
-          </View>
-        </View>
-
-        <View style={{ marginTop: 14 }}>
-          <OrderActions order={currentOrder} onCancelled={() => router.replace('/(tabs)')} />
-        </View>
-
-        {/* Кнопки дій */}
-        <View style={styles.actionsRow}>
-          <TouchableOpacity onPress={handleShare} style={styles.shareBtn}>
-            <Ionicons name="share-social-outline" size={18} color="#374151" />
-            <Text style={styles.shareBtnText}>Udostępnij kod</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity onPress={() => router.replace('/(tabs)')} style={styles.homeBtn}>
-            <Ionicons name="home-outline" size={18} color="#FFFFFF" />
-            <Text style={styles.homeBtnText}>Strona główna</Text>
-          </TouchableOpacity>
-        </View>
+        {order.status === 'COLLECTED' ? (
+          <CollectedBody order={order} />
+        ) : (
+          <PendingBody order={order} onTapToCollect={() => openCollect(order)} />
+        )}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
+/** Два стовпці: ліва підпис+значення, права вирівняна вправо. */
+function InfoRow({
+  leftLabel,
+  leftValue,
+  rightLabel,
+  rightValue,
+}: {
+  leftLabel: string;
+  leftValue: string;
+  rightLabel: string;
+  rightValue: string;
+}) {
+  return (
+    <View style={styles.infoRow}>
+      <View style={styles.infoLeft}>
+        <Text style={styles.infoLabel}>{leftLabel}</Text>
+        <Text style={styles.infoValue} numberOfLines={1}>
+          {leftValue}
+        </Text>
+      </View>
+      <View style={styles.infoRight}>
+        <Text style={styles.infoLabel}>{rightLabel}</Text>
+        <Text style={styles.infoValue} numberOfLines={1}>
+          {rightValue}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/** Замовлення до відбору (PAID / RESERVED), а також скасоване (без кнопок). */
+function PendingBody({ order, onTapToCollect }: { order: ActiveOrder; onTapToCollect: () => void }) {
+  const t = useT();
+  const fmt = useFormat();
+  const [reminderNote, setReminderNote] = useState(false);
+  const [friendHint, setFriendHint] = useState(false);
+
+  const openMap = () => {
+    const lat = order.store.latitude || 51.11;
+    const lng = order.store.longitude || 17.032;
+    const label = encodeURIComponent(order.store.name);
+    const url = Platform.select({
+      ios: `maps:0,0?q=${label}@${lat},${lng}`,
+      android: `geo:0,0?q=${lat},${lng}(${label})`,
+      default: `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`,
+    });
+    if (url) Linking.openURL(url).catch(() => {});
+  };
+
+  // «Ask a friend»: системне меню «Поділитися»; без нього (web) показуємо код текстом
+  const askFriend = async () => {
+    setFriendHint(false);
+    try {
+      await Share.share({
+        message: t('order.shareMessage', { store: order.store.name, code: order.pickupCode }),
+      });
+    } catch {
+      setFriendHint(true);
+    }
+  };
+
+  const isPaid = order.status === 'PAID';
+  const isReserved = order.status === 'RESERVED';
+
+  return (
+    <View>
+      <View style={styles.storeBlock}>
+        <StoreAvatar name={order.store.name} logoUrl={order.store.logoUrl} size={48} />
+        <Text style={styles.storeName} numberOfLines={1}>
+          {order.store.name}
+        </Text>
+        <Text style={styles.storeAddress} numberOfLines={1}>
+          {order.store.address}
+        </Text>
+      </View>
+
+      <View style={styles.pillsRow}>
+        <TouchableOpacity
+          style={styles.greyPill}
+          activeOpacity={0.7}
+          onPress={() => setReminderNote(true)}
+          accessibilityRole="button"
+        >
+          <Ionicons name="add" size={20} color={colors.black} />
+          <Text style={styles.greyPillText} numberOfLines={1}>
+            {t('order.setReminder')}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.greyPill} activeOpacity={0.7} onPress={openMap} accessibilityRole="button">
+          <Ionicons name="location-outline" size={20} color={colors.black} />
+          <Text style={styles.greyPillText} numberOfLines={1}>
+            {t('order.findStore')}
+          </Text>
+        </TouchableOpacity>
+      </View>
+      {reminderNote && <Text style={styles.inlineNote}>{t('order.reminderUnavailable')}</Text>}
+
+      <View style={styles.orderCard}>
+        {order.status === 'CANCELLED' ? (
+          <View style={styles.cancelledBadge}>
+            <Text style={type.badge}>{fmt.status(order.status)}</Text>
+          </View>
+        ) : (
+          <View style={styles.tabs}>
+            <View style={[styles.tab, styles.tabActive]}>
+              <Text style={styles.tabActiveText}>{t('order.imCollecting')}</Text>
+            </View>
+            <TouchableOpacity style={styles.tab} onPress={askFriend} activeOpacity={0.7} accessibilityRole="button">
+              <Text style={styles.tabText}>{t('order.askFriend')}</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        {friendHint && (
+          <Text style={styles.inlineNote}>{t('order.askFriendHint', { code: order.pickupCode })}</Text>
+        )}
+
+        <InfoRow
+          leftLabel={t('order.date')}
+          leftValue={fmt.dateLong(order.pickupStartTime)}
+          rightLabel={t('order.collectionTime')}
+          rightValue={fmt.timeRange(order.pickupStartTime, order.pickupEndTime)}
+        />
+        <InfoRow
+          leftLabel={t('order.surpriseBag')}
+          leftValue={`${order.quantity}x ${order.bag.title}`}
+          rightLabel={t('order.total')}
+          rightValue={fmt.price(order.totalPrice)}
+        />
+
+        <Text style={styles.infoLabel}>{t('order.packaging')}</Text>
+        <Text style={styles.infoText}>{t('order.packagingText')}</Text>
+
+        {!!order.bag.description && (
+          <View style={{ marginTop: 18 }}>
+            <Text style={styles.infoLabel}>{t('order.collectionInfo')}</Text>
+            <Text style={styles.infoText}>{order.bag.description}</Text>
+          </View>
+        )}
+
+        {isPaid && (
+          <TouchableOpacity
+            style={styles.collectButton}
+            activeOpacity={0.85}
+            onPress={onTapToCollect}
+            accessibilityRole="button"
+          >
+            <Text style={styles.collectButtonText}>{t('order.tapToCollect')}</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Неоплачене: «Pay» / «Cancel» лишаються доступними під карткою */}
+      {isReserved && (
+        <View style={styles.actionsBox}>
+          <OrderActions order={order} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** Видане замовлення: зелена рамка з плашкою «Collected», зірки, «Need help?». */
+function CollectedBody({ order }: { order: ActiveOrder }) {
+  const t = useT();
+  const fmt = useFormat();
+  const [rating, setRating] = useState(5); // лише локально, у БД відгуки не пишемо тут
+  const [helpNote, setHelpNote] = useState(false);
+
+  return (
+    <View>
+      <View style={styles.collectedOuter}>
+        <View style={styles.collectedBand}>
+          <Ionicons name="checkmark-circle" size={22} color={colors.white} />
+          <Text style={styles.collectedBandText}>{t('order.collectedBand')}</Text>
+        </View>
+
+        <View style={styles.collectedInner}>
+          <View style={styles.collectedStore}>
+            <StoreAvatar name={order.store.name} logoUrl={order.store.logoUrl} size={40} />
+            <View style={styles.collectedStoreText}>
+              <Text style={styles.collectedName} numberOfLines={1}>
+                {order.store.name}
+              </Text>
+              <Text style={styles.collectedAddress} numberOfLines={1}>
+                {order.store.address}
+              </Text>
+            </View>
+          </View>
+
+          <InfoRow
+            leftLabel={t('order.collectedBand')}
+            leftValue={fmt.dateLong(order.collectedAt ?? order.createdAt)}
+            rightLabel={t('order.orderId')}
+            rightValue={order.pickupCode}
+          />
+          <InfoRow
+            leftLabel={t('order.surpriseBag')}
+            leftValue={`${order.quantity}x ${order.bag.title}`}
+            rightLabel={t('order.total')}
+            rightValue={fmt.price(order.totalPrice)}
+          />
+
+          {order.payment && (
+            <View>
+              <Text style={styles.infoLabel}>{t('order.paymentMethod')}</Text>
+              <Text style={styles.infoValue}>{t(`order.pay.${order.payment.method}`)}</Text>
+            </View>
+          )}
+
+          <View style={styles.stars}>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <TouchableOpacity
+                key={n}
+                style={styles.starButton}
+                onPress={() => setRating(n)}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={t('order.rate', { count: n })}
+              >
+                <Ionicons name={n <= rating ? 'star' : 'star-outline'} size={28} color={STAR_GREEN} />
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      </View>
+
+      <TouchableOpacity style={styles.help} onPress={() => setHelpNote(true)} activeOpacity={0.7} accessibilityRole="button">
+        <MaterialCommunityIcons name="face-agent" size={36} color={colors.black} />
+        <Text style={styles.helpText}>{t('order.needHelp')}</Text>
+      </TouchableOpacity>
+      {helpNote && <Text style={[styles.inlineNote, { textAlign: 'center' }]}>{t('order.helpHint')}</Text>}
+    </View>
+  );
+}
+
+const HEADER_BG = '#F4F4F4';
+const BACK_BG = '#EAEAEA';
+const PILL_BG = '#E5E5E7';
+
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#F9FAFB',
-  },
+  root: { flex: 1, backgroundColor: colors.pageBg },
   centerContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F9FAFB',
+    padding: layout.screenPadding,
+    backgroundColor: colors.pageBg,
   },
-  scroll: {
-    padding: 20,
-    paddingBottom: 40,
-  },
-  statusBox: {
-    alignItems: 'center',
-    paddingVertical: 14,
-  },
-  checkCircle: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: '#D1FAE5',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 10,
-  },
-  statusTitle: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#111827',
-  },
-  statusSub: {
-    fontSize: 12,
-    color: '#6B7280',
-    marginTop: 4,
-    textAlign: 'center',
-  },
-  ticketCard: {
-    backgroundColor: '#006253',
-    borderRadius: 24,
-    padding: 20,
-    alignItems: 'center',
-    marginVertical: 10,
-    shadowColor: '#006253',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 6,
-  },
-  ticketSub: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#A7F3D0',
-    letterSpacing: 1.2,
-  },
-  codeBadge: {
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 26,
-    paddingVertical: 10,
-    borderRadius: 16,
-    marginVertical: 12,
-    borderWidth: 2,
-    borderColor: '#D1FAE5',
-  },
-  codeText: {
-    fontSize: 32,
-    fontWeight: '900',
-    color: '#006253',
-    letterSpacing: 4,
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-  },
-  ticketHint: {
-    fontSize: 11,
-    color: '#D1FAE5',
-    textAlign: 'center',
-  },
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 16,
-    marginVertical: 6,
-    borderWidth: 1,
-    borderColor: '#F0F2F1',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  cardLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#9CA3AF',
-    letterSpacing: 0.8,
-    marginBottom: 4,
-  },
-  storeName: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#111827',
-  },
-  storeAddress: {
-    fontSize: 12,
-    color: '#6B7280',
-    marginTop: 2,
-  },
-  pickupTimeRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 12,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
-  },
-  pickupLabel: {
-    fontSize: 10,
-    color: '#6B7280',
-  },
-  pickupTime: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#006253',
-  },
-  readyBadge: {
-    backgroundColor: '#E6F0ED',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
-  },
-  readyBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#006253',
-  },
-  bagRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 6,
-  },
-  bagTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#111827',
-  },
-  bagQty: {
-    fontSize: 12,
-    color: '#6B7280',
-    marginTop: 2,
-  },
-  bagPrice: {
-    fontSize: 18,
-    fontWeight: '900',
-    color: '#006253',
-  },
-  actionsRow: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 16,
-  },
-  shareBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    gap: 6,
-  },
-  shareBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#374151',
-  },
+  notFoundHint: { ...type.secondary, marginTop: 4, textAlign: 'center' },
   homeBtn: {
+    height: 48,
+    paddingHorizontal: 24,
+    marginTop: 16,
+    borderRadius: layout.pillRadius,
+    backgroundColor: colors.teal,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingBottom: 18,
+    backgroundColor: HEADER_BG,
+  },
+  backButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: BACK_BG,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: { ...font('bold', 20), marginLeft: 16 },
+  scroll: { paddingTop: 28, paddingBottom: 60 },
+
+  // Заклад
+  storeBlock: { alignItems: 'center', paddingHorizontal: 16 },
+  storeName: { ...font('bold', 18), marginTop: 12, maxWidth: '100%' },
+  storeAddress: { ...type.secondary, marginTop: 4, maxWidth: '100%' },
+  pillsRow: { flexDirection: 'row', gap: 12, paddingHorizontal: 16, marginTop: 18 },
+  greyPill: {
     flex: 1,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: PILL_BG,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: '#006253',
     gap: 6,
   },
-  homeBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#FFFFFF',
+  greyPillText: { ...font('medium', 14), flexShrink: 1 },
+  inlineNote: { ...type.secondary, marginTop: 10, marginHorizontal: 16 },
+
+  // Картка замовлення
+  orderCard: { ...cardStyle, marginHorizontal: 16, marginTop: 24, padding: 20 },
+  cancelledBadge: {
+    alignSelf: 'flex-start',
+    borderWidth: layout.pillBorder,
+    borderColor: colors.teal,
+    borderRadius: layout.pillRadius,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    marginBottom: 20,
   },
+  tabs: { flexDirection: 'row', marginBottom: 24 },
+  tab: { flex: 1, alignItems: 'center', paddingBottom: 10, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  tabActive: { borderBottomColor: colors.teal },
+  tabActiveText: font('bold', 16, colors.teal),
+  tabText: font('regular', 16, colors.grey),
+
+  infoRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 18, gap: 12 },
+  infoLeft: { flex: 1 },
+  infoRight: { alignItems: 'flex-end', flexShrink: 1 },
+  infoLabel: { ...font('medium', 12, colors.grey), textTransform: 'uppercase', letterSpacing: 0.3 },
+  infoValue: { ...font('regular', 16), marginTop: 4 },
+  infoText: { ...font('regular', 16), lineHeight: 22, marginTop: 4 },
+
+  collectButton: {
+    height: 50,
+    borderRadius: layout.pillRadius,
+    backgroundColor: colors.teal,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 24,
+  },
+  collectButtonText: font('medium', 16, colors.white),
+  actionsBox: { marginHorizontal: 16, marginTop: 16 },
+
+  // Видане замовлення
+  collectedOuter: {
+    marginHorizontal: 16,
+    backgroundColor: colors.teal,
+    borderRadius: 20,
+    paddingHorizontal: 4,
+    paddingBottom: 4,
+  },
+  collectedBand: {
+    height: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  collectedBandText: font('bold', 15, colors.white),
+  collectedInner: { backgroundColor: colors.white, borderRadius: 16, padding: 24 },
+  collectedStore: { flexDirection: 'row', alignItems: 'center', marginBottom: 28 },
+  collectedStoreText: { flex: 1, marginLeft: 16 },
+  collectedName: font('bold', 18),
+  collectedAddress: { ...font('regular', 13), marginTop: 4 },
+  stars: { flexDirection: 'row', justifyContent: 'center', marginTop: 28 },
+  starButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  help: { alignItems: 'center', marginTop: 28 },
+  helpText: { ...font('regular', 15), marginTop: 6 },
 });

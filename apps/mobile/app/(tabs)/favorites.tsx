@@ -11,8 +11,11 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useActiveOrder } from '../../src/context/ActiveOrderContext';
 import { SurpriseBagCard } from '../../src/components/SurpriseBagCard';
+import { useT } from '../../src/i18n';
+import { colors, font, fontSize, layout, pillOutline, type } from '../../src/theme';
 
 export default function FavoritesScreen() {
+  const t = useT();
   const { stores } = useActiveOrder();
   const [onlyAvailable, setOnlyAvailable] = useState(false);
 
@@ -31,16 +34,16 @@ export default function FavoritesScreen() {
       {/* Заголовок екрану */}
       <View style={styles.header}>
         <View>
-          <Text style={styles.title}>Ulubione lokale</Text>
+          <Text style={styles.title}>{t('fav.title')}</Text>
           <Text style={styles.subtitle}>
             {availableCount > 0
-              ? `${availableCount} z ${favoriteStores.length} lokali ma gotowe paczki!`
-              : 'Dowiaduj się pierwszy, gdy pojawią się paczki'}
+              ? t('fav.subtitle', { n: availableCount, total: favoriteStores.length })
+              : t('fav.subtitleEmpty')}
           </Text>
         </View>
 
         <View style={styles.heartBadge}>
-          <Ionicons name="heart" size={18} color="#EB6D53" />
+          <Ionicons name="heart" size={18} color={colors.danger} />
           <Text style={styles.heartCount}>{favoriteStores.length}</Text>
         </View>
       </View>
@@ -61,7 +64,7 @@ export default function FavoritesScreen() {
                 !onlyAvailable && styles.pillTextActive,
               ]}
             >
-              Wszystkie ({favoriteStores.length})
+              {t('fav.all', { n: favoriteStores.length })}
             </Text>
           </TouchableOpacity>
 
@@ -79,7 +82,7 @@ export default function FavoritesScreen() {
                 onlyAvailable && styles.pillTextActive,
               ]}
             >
-              Dostępne ({availableCount})
+              {t('fav.available', { n: availableCount })}
             </Text>
           </TouchableOpacity>
         </View>
@@ -93,17 +96,13 @@ export default function FavoritesScreen() {
         {displayedStores.length === 0 ? (
           <View style={styles.emptyContainer}>
             <View style={styles.emptyHeartCircle}>
-              <Ionicons name="heart-dislike-outline" size={42} color="#9CA3AF" />
+              <Ionicons name="heart-dislike-outline" size={42} color={colors.grey} />
             </View>
             <Text style={styles.emptyTitle}>
-              {favoriteStores.length === 0
-                ? 'Nie masz jeszcze ulubionych lokali'
-                : 'Obecnie brak paczek w ulubionych lokalach'}
+              {favoriteStores.length === 0 ? t('fav.emptyNone') : t('fav.emptyNoBags')}
             </Text>
             <Text style={styles.emptySubtitle}>
-              {favoriteStores.length === 0
-                ? 'Dotykaj serduszka na kartach piekarni lub restauracji, aby śledzić ich paczki niespodzianki.'
-                : 'Lokale zwykle dodają wieczorne paczki po 16:00. Sprawdź później!'}
+              {favoriteStores.length === 0 ? t('fav.emptyNoneSub') : t('fav.emptyNoBagsSub')}
             </Text>
           </View>
         ) : (
@@ -120,104 +119,91 @@ export default function FavoritesScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.pageBg,
     paddingTop: Platform.OS === 'android' ? 24 : 0,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: layout.screenPadding,
     paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
   },
   title: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: '#111827',
+    ...type.screenTitle,
   },
   subtitle: {
-    fontSize: 12,
-    color: '#6B7280',
+    ...type.secondary,
     marginTop: 2,
   },
   heartBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEF2F2',
+    backgroundColor: colors.tile,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 14,
+    borderRadius: layout.pillRadius,
     gap: 4,
   },
   heartCount: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#EB6D53',
+    ...font('bold', fontSize.secondary, colors.danger),
   },
   filterRow: {
     flexDirection: 'row',
-    paddingHorizontal: 20,
+    paddingHorizontal: layout.screenPadding,
     paddingVertical: 10,
     gap: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
   },
   pillButton: {
+    ...pillOutline,
     flexDirection: 'row',
     alignItems: 'center',
+    borderColor: colors.tile,
+    backgroundColor: colors.tile,
     paddingHorizontal: 14,
     paddingVertical: 7,
-    borderRadius: 20,
-    backgroundColor: '#F3F4F6',
   },
   pillButtonActive: {
-    backgroundColor: '#006253',
+    borderColor: colors.teal,
+    backgroundColor: colors.white,
   },
   pillText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#4B5563',
+    ...font('medium', fontSize.secondary),
   },
   pillTextActive: {
-    color: '#FFFFFF',
+    ...font('bold', fontSize.secondary, colors.teal),
   },
   availableDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#10B981',
+    backgroundColor: colors.teal,
     marginRight: 6,
   },
   scrollList: {
-    padding: 20,
+    padding: layout.screenPadding,
   },
   emptyContainer: {
     alignItems: 'center',
     paddingVertical: 60,
-    paddingHorizontal: 20,
+    paddingHorizontal: layout.screenPadding,
   },
   emptyHeartCircle: {
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: colors.tile,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
   },
   emptyTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#111827',
+    ...type.sectionTitle,
     textAlign: 'center',
   },
   emptySubtitle: {
-    fontSize: 13,
-    color: '#6B7280',
+    ...type.secondary,
     textAlign: 'center',
     marginTop: 8,
-    lineHeight: 19,
   },
 });

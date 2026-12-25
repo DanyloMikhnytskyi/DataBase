@@ -9,6 +9,7 @@
 //
 // Тест прибирає за собою: усі створені замовлення скасовуються,
 // залишки пакетів повертаються до початкових, обране відновлюється.
+// Демо-кроки потребують DEMO_RESET_ON_LOGIN=true (у next dev увімкнено).
 // Код виходу: 0 — усі кроки пройшли, 1 — є провали.
 // =====================================================================
 
@@ -147,11 +148,25 @@ async function main() {
       const active = await api('GET', '/api/orders/active', { token });
       check('замовлення є серед активних', isOk(active) && active.body.data.some((o) => o.id === orderId), show(active));
 
+      const activeOrder = active.body?.data?.find((o) => o.id === orderId);
+      check('активне PAID-замовлення: collectedAt = null', activeOrder?.collectedAt === null, show(active));
+
       const all = await api('GET', '/api/orders', { token });
       check('замовлення є в історії', isOk(all) && all.body.data.some((o) => o.id === orderId), show(all));
 
+      const history = all.body?.data ?? [];
+      const collectedOrders = history.filter((o) => o.status === 'COLLECTED');
+      // length > 0: без виданих замовлень every() був би істинним «на порожньому місці»
+      const collectedOk =
+        collectedOrders.length > 0 &&
+        collectedOrders.every((o) => o.collectedAt && new Date(o.collectedAt) >= new Date(o.createdAt));
+      const othersNull = history.filter((o) => o.status !== 'COLLECTED').every((o) => o.collectedAt === null);
+      check('в історії: COLLECTED мають collectedAt >= createdAt', collectedOk, show(all));
+      check('в історії: решта мають collectedAt = null', othersNull, show(all));
+
       const cancel = await api('POST', `/api/orders/${orderId}/cancel`, { token });
       check('скасування -> 200, статус CANCELLED', isOk(cancel) && cancel.body.data.status === 'CANCELLED', show(cancel));
+      check('після скасування collectedAt = null', cancel.body?.data?.collectedAt === null, show(cancel));
 
       const stockAfterCancel = await bagStock(token, bag.id);
       check(`залишок повернувся (${stockAfterCancel} = ${startStock})`, stockAfterCancel === startStock);
@@ -185,6 +200,34 @@ async function main() {
 
     const badFav = await api('POST', '/api/favorites', { token, body: { storeId: 'no-such-store' } });
     check('обране з неіснуючим закладом -> 404', isErr(badFav, 404), show(badFav));
+
+    // --- Демо: замовлення Sushi HUB знову PAID після кожного входу (DEMO_RESET_ON_LOGIN=true) ---
+    const DEMO_CODE = '3CXEASB36XDK0';
+    const demoOrder = async () =>
+      (await api('GET', '/api/orders', { token })).body?.data?.find((o) => o.pickupCode === DEMO_CODE);
+    const relogin = () => api('POST', '/api/auth/login', { body: { email: EMAIL, password: PASSWORD } });
+    const isPending = (o) =>
+      o?.status === 'PAID' && o.collectedAt === null && o.pickupState === 'READY_NOW' && o.payment?.status === 'SUCCEEDED';
+
+    const demo = await demoOrder();
+    if (check('демо: після входу замовлення PAID і у вікні видачі', isPending(demo), JSON.stringify(demo))) {
+      const demoStock = await bagStock(token, demo.bag.id);
+
+      const collected = await api('POST', `/api/orders/${demo.id}/collect`, { token });
+      check('демо: видача -> 200, COLLECTED і є collectedAt', isOk(collected) && collected.body.data.status === 'COLLECTED' && !!collected.body.data.collectedAt, show(collected));
+      const collectAgain = await api('POST', `/api/orders/${demo.id}/collect`, { token });
+      check('демо: повторна видача -> 409 INVALID_STATUS', isErr(collectAgain, 409, 'INVALID_STATUS'), show(collectAgain));
+
+      await relogin();
+      check('демо: новий вхід після видачі -> знову PAID', isPending(await demoOrder()));
+      check('демо: залишок пакета не змінився', (await bagStock(token, demo.bag.id)) === demoStock);
+
+      // Скасування повертає пакет у залишок; два одночасні входи мають списати його рівно один раз
+      await api('POST', `/api/orders/${demo.id}/cancel`, { token });
+      await Promise.all([relogin(), relogin()]);
+      check('демо: два одночасні входи після скасування -> PAID', isPending(await demoOrder()));
+      check('демо: залишок списано рівно один раз', (await bagStock(token, demo.bag.id)) === demoStock);
+    }
 
     // --- Гонка: k + 3 одночасних бронювання по 1 штуці ---
     const k = (await bagStock(token, bag.id)) ?? 0;

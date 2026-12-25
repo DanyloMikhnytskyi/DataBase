@@ -10,8 +10,9 @@ import {
   FavoriteItem,
   PaymentMethod,
 } from '../types';
+import { translate } from '../i18n';
 
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
+export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
 
 // Токен JWT зберігається лише в пам'яті: після перезапуску застосунку треба увійти знову
 let authToken: string | null = null;
@@ -21,6 +22,13 @@ export const setAuthToken = (token: string | null) => {
 };
 
 export const getAuthToken = () => authToken;
+
+/** '/stores/x.png' -> `${API_BASE_URL}/stores/x.png`; http(s) URL без змін; порожнє -> null */
+export function resolveAssetUrl(url?: string | null): string | null {
+  if (!url) return null;
+  if (/^https?:\/\//i.test(url)) return url;
+  return `${API_BASE_URL.replace(/\/+$/, '')}/${url.replace(/^\/+/, '')}`;
+}
 
 /**
  * Універсальний запит. Успіх: { success: true, data }, помилка: { success: false, error }.
@@ -38,12 +46,12 @@ async function request<T>(path: string, options: { method?: string; body?: unkno
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
   } catch {
-    throw new Error('Nie udało się połączyć z serwerem');
+    throw new Error(translate('error.network'));
   }
 
   const json = await res.json().catch(() => null);
   if (!res.ok || !json || json.success === false) {
-    throw new Error((json && json.error) || `Błąd serwera (${res.status})`);
+    throw new Error((json && json.error) || translate('error.server', { status: res.status }));
   }
   return json.data as T;
 }

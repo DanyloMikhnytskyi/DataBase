@@ -1,5 +1,3 @@
-[Polski](README.pl.md) | **English**
-
 # Too Good To Go clone
 
 A clone of the "Too Good To Go" marketplace: shops (bakeries, cafes, supermarkets) sell end-of-day food as discounted surprise bags. A user reserves a bag, gets a pickup code and collects it in the shop during a pickup window.
@@ -228,13 +226,52 @@ flowchart LR
 
 Requirements: Node.js, npm, Docker.
 
+### In short
+
+**First time** (Docker must be running):
+
+```bash
+npm install
+cp .env.example .env
+sed -i '' "s/^JWT_SECRET=.*/JWT_SECRET=\"$(openssl rand -hex 32)\"/" .env
+ln -s ../../.env apps/web-api/.env
+docker compose up -d
+npm run db:generate
+npm run db:deploy
+npm run db:seed
+```
+
+The `sed` line writes a random `JWT_SECRET` (at least 32 characters are required; this is the macOS syntax, on Linux use `sed -i` without `''`). The `ln -s` line lets the API read the same `.env`; without it login returns error 500. Never commit `.env`.
+
+**Every time** (`dev:web` and `dev:mobile` in two separate terminals):
+
+```bash
+docker compose up -d
+npm run dev:web
+npm run dev:mobile
+```
+
+Press `w` in the Expo terminal to open the app in the browser. Log in with `customer@tgtg.local` / `demo1234`.
+
+**On a phone** (Expo Go): instead of `npm run dev:mobile`, start Expo with an address of your computer that the phone can reach. This is the local network IP or, with Tailscale on both devices, the Tailscale IP (`tailscale ip -4`):
+
+```bash
+cd apps/mobile
+IP=192.168.1.100
+REACT_NATIVE_PACKAGER_HOSTNAME=$IP EXPO_PUBLIC_API_URL=http://$IP:3000 npx expo start --go
+```
+
+**After changing `seed.ts`** run `npm run db:seed` and log in again. It deletes all data and creates the demo data from scratch. **After changing `.env`** restart `npm run dev:web`.
+
+The steps in detail:
+
 ### 1. Environment variables
 
 ```bash
 cp .env.example .env
 ```
 
-Set `DATABASE_URL` if you use your own PostgreSQL. `JWT_SECRET` is required by the API.
+Set `DATABASE_URL` if you use your own PostgreSQL. `JWT_SECRET` is required by the API: at least 32 characters. Link the file for the API: `ln -s ../../.env apps/web-api/.env`.
 
 ### 2. Dependencies
 

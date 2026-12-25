@@ -30,8 +30,7 @@
     "nextjs",
     "expo",
     "react-native",
-    "prisma",
-    "nativewind"
+    "prisma"
   ],
   "author": "",
   "license": "MIT",

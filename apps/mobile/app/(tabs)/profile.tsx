@@ -1,211 +1,180 @@
-import React from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
-  Image,
   StyleSheet,
-  SafeAreaView,
   Platform,
+  Image,
+  Share,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../src/context/AuthContext';
-import { formatDate, formatPrice, STATUS_LABELS } from '../../src/utils/format';
+import { useFormat } from '../../src/utils/format';
+import { useLang, useT, LANGS, type Lang } from '../../src/i18n';
+import { StoreAvatar } from '../../src/components/StoreAvatar';
 import { useActiveOrder } from '../../src/context/ActiveOrderContext';
+import { useCollect } from '../../src/context/CollectContext';
+import { colors, fonts, font, type, layout, cardStyle, cardShadow, tileStyle, pillOutline } from '../../src/theme';
+import type { OrderHistoryItem } from '../../src/types';
+
+// Форма множини: 1 -> one, 2-4 -> few, 5+ -> many (але 12-14 -> many). В англійській усі три однакові.
+function pluralForm(n: number): 'one' | 'few' | 'many' {
+  if (n === 1) return 'one';
+  const lastDigit = n % 10;
+  const lastTwo = n % 100;
+  if (lastDigit >= 2 && lastDigit <= 4 && (lastTwo < 12 || lastTwo > 14)) return 'few';
+  return 'many';
+}
 
 export default function ProfileScreen() {
-  const { openModal, activeOrder, orderHistory } = useActiveOrder();
+  const { activeOrders, orderHistory } = useActiveOrder();
   const { user, logout } = useAuth();
+  const t = useT();
+  const fmt = useFormat();
+  const [showAll, setShowAll] = useState(false);
+  const router = useRouter();
+  const { openCollect } = useCollect();
 
-  const displayName = user?.name || 'Użytkownik';
-  const initials = displayName
-    .split(' ')
-    .map((w) => w.charAt(0))
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+  // Захист від подвійного тапу: замок знімається, коли профіль знову в фокусі
+  const navigating = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      navigating.current = false;
+    }, [])
+  );
+  const openOrder = (orderId: string) => {
+    if (navigating.current) return;
+    navigating.current = true;
+    router.push({ pathname: '/order/[id]', params: { id: orderId } });
+  };
 
-  // Статистика рахується з історії замовлень
-  const collected = orderHistory.filter((o) => o.status === 'COLLECTED');
-  const savedTotal = collected.reduce((sum, o) => sum + o.savedAmount, 0);
-  const savedBags = collected.reduce((sum, o) => sum + o.quantity, 0);
+  // Кнопка-шестерня прокручує екран до розділу налаштувань
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const [settingsY, setSettingsY] = useState(0);
 
-  const hasActiveOrder =
-    activeOrder && (activeOrder.status === 'RESERVED' || activeOrder.status === 'PAID');
+  const firstName = (user?.name || t('profile.defaultName')).split(' ')[0];
+
+  // Статистика з реальних замовлень користувача (скасовані не рахуємо)
+  const realOrders = orderHistory.filter((o) => o.status !== 'CANCELLED');
+  const ordersCount = realOrders.length;
+  const storesCount = new Set(realOrders.map((o) => o.store.id)).size;
+  const savedTotal = realOrders.reduce((sum, o) => sum + o.savedAmount, 0);
+
+  // Замовлення, яке очікує на відбір
+  const pendingOrder =
+    activeOrders.find((o) => o.status === 'PAID' || o.status === 'RESERVED') ?? null;
+
+  // Минулі замовлення: лише видані (COLLECTED), від найновішого (API так і віддає)
+  const pastOrders = orderHistory.filter(
+    (o) => o.status === 'COLLECTED' && o.id !== pendingOrder?.id
+  );
+  // На екрані профілю показуємо лише замовлення до відбору; минулі — тільки після «See all»
+  const visiblePast = showAll ? pastOrders : [];
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-        {/* Шапка профілю */}
-        <View style={styles.userCard}>
-          <View style={styles.avatarWrap}>
-            <Text style={styles.avatarText}>{initials}</Text>
-          </View>
-          <View style={styles.userInfo}>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={styles.userName}>{displayName}</Text>
-              <Ionicons name="checkmark-circle" size={16} color="#006253" style={{ marginLeft: 4 }} />
-            </View>
-            <Text style={styles.userEmail}>{user?.email}</Text>
-          </View>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <ScrollView
+        ref={scrollRef}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scroll}
+      >
+        {/* Шапка: привітання + налаштування */}
+        <View style={styles.header}>
+          <Text style={styles.greeting} numberOfLines={1}>
+            {t('profile.hi', { name: firstName })}
+          </Text>
+          <TouchableOpacity
+            style={styles.gearButton}
+            activeOpacity={0.7}
+            accessibilityLabel={t('profile.settingsLabel')}
+            onPress={() => scrollRef.current?.scrollTo({ y: settingsY, animated: true })}
+          >
+            <Ionicons name="settings-outline" size={24} color={colors.black} />
+          </TouchableOpacity>
         </View>
 
-        {/* Якщо є активне замовлення — швидкий банер */}
-        {hasActiveOrder && (
-          <TouchableOpacity
-            style={styles.activeOrderBanner}
-            activeOpacity={0.85}
-            onPress={openModal}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-              <View style={styles.activeDot} />
-              <View style={{ marginLeft: 10 }}>
-                <Text style={styles.activeBannerTitle}>
-                  Aktywne zamówienie: {activeOrder.store.name}
+        {/* Три плитки статистики */}
+        <View style={styles.statsRow}>
+          <StatTile value={String(ordersCount)} label={t(`profile.orders.${pluralForm(ordersCount)}`)} />
+          <StatTile value={String(storesCount)} label={t(`profile.stores.${pluralForm(storesCount)}`)} />
+          <StatTile value={fmt.price(savedTotal)} label={t('profile.saved')} />
+        </View>
+
+        {/* Замовлення */}
+        <View style={styles.sectionTitleRow}>
+          <Text style={type.sectionTitle}>{t('profile.yourOrders')}</Text>
+          {pastOrders.length > 0 && (
+            <TouchableOpacity onPress={() => setShowAll((v) => !v)} hitSlop={8}>
+              <Text style={type.link}>{showAll ? t('profile.showLess') : t('profile.seeAll')}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {pendingOrder && (
+          <View style={[styles.orderCard, styles.pendingCard]}>
+            <View style={styles.badge}>
+              <Text style={type.badge}>{t('profile.pending')}</Text>
+            </View>
+            <View style={styles.cardRow}>
+              <StoreAvatar name={pendingOrder.store.name} logoUrl={pendingOrder.store.logoUrl} size={layout.avatarMd} />
+              <View style={styles.orderInfo}>
+                <Text style={type.cardTitle} numberOfLines={1}>
+                  {pendingOrder.store.name}
                 </Text>
-                <Text style={styles.activeBannerSub}>
-                  Kod odbioru {activeOrder.pickupCode} • Dotknij, aby zobaczyć
+                <Text style={[type.cardBody, styles.orderLine]}>
+                  {t('profile.collectWindow', {
+                    window: fmt.slashWindow(pendingOrder.pickupStartTime, pendingOrder.pickupEndTime),
+                  })}
                 </Text>
               </View>
             </View>
-            <Ionicons name="chevron-forward" size={18} color="#006253" />
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.collectButton}
+              activeOpacity={0.85}
+              onPress={() =>
+                // оплачене — шторка поверх профілю; неоплачене — екран замовлення з кнопкою оплати
+                pendingOrder.status === 'PAID' ? openCollect(pendingOrder) : openOrder(pendingOrder.id)
+              }
+            >
+              <Text style={type.buttonLabel}>{t('profile.tapToCollect')}</Text>
+            </TouchableOpacity>
+          </View>
         )}
 
-        {/* Секція статистики впливу (Eco Impact) */}
-        <View style={styles.sectionWrap}>
-          <Text style={styles.sectionHeaderTitle}>TWÓJ WKŁAD W OCHRONĘ ŚRODOWISKA</Text>
-          <View style={styles.impactCard}>
-            <Text style={styles.impactIntro}>
-              Razem chronimy planetę przed marnowaniem jedzenia! 🌍
-            </Text>
-
-            <View style={styles.impactMetricsRow}>
-              <View style={styles.metricItem}>
-                <Text style={styles.metricEmoji}>🧺</Text>
-                <Text style={styles.metricNumber}>{savedBags}</Text>
-                <Text style={styles.metricLabel}>Uratowanych posiłków</Text>
-              </View>
-
-              <View style={styles.metricDivider} />
-
-              <View style={styles.metricItem}>
-                <Text style={styles.metricEmoji}>💰</Text>
-                <Text style={styles.metricNumber}>{formatPrice(Math.round(savedTotal))}</Text>
-                <Text style={styles.metricLabel}>Zaoszczędzono</Text>
-              </View>
-            </View>
+        {!pendingOrder && pastOrders.length === 0 && (
+          <View style={styles.orderCard}>
+            <Text style={styles.emptyText}>{t('profile.noOrders')}</Text>
           </View>
-        </View>
+        )}
+        {visiblePast.map((item) => (
+          <OrderCard key={item.id} item={item} onPress={() => openOrder(item.id)} />
+        ))}
 
-        {/* Секція історії замовлень */}
-        <View style={styles.sectionWrap}>
-          <View style={styles.sectionTitleRow}>
-            <Text style={styles.sectionHeaderTitle}>HISTORIA URATOWANYCH PACZEK</Text>
-            <Text style={styles.historyCount}>{orderHistory.length} zamówień</Text>
-          </View>
+        {/* Банер «запроси друга» */}
+        <VoucherBanner />
 
-          <View style={styles.historyList}>
-            {orderHistory.length === 0 && (
-              <Text style={{ color: '#6B7280', fontSize: 12, padding: 12 }}>
-                Nie złożyłeś jeszcze żadnych zamówień
-              </Text>
-            )}
-            {orderHistory.map((item) => (
-              <View key={item.id} style={styles.historyItem}>
-                {item.store.logoUrl ? (
-                  <Image source={{ uri: item.store.logoUrl }} style={styles.historyLogo} />
-                ) : (
-                  <View style={[styles.historyLogo, { backgroundColor: '#E6F0ED' }]} />
-                )}
-                <View style={styles.historyDetails}>
-                  <Text style={styles.historyStoreName}>{item.store.name}</Text>
-                  <Text style={styles.historyBagTitle}>{item.bag.title}</Text>
-                  <Text style={styles.historyDate}>{formatDate(item.createdAt)}</Text>
-                  <Text style={styles.historyDate}>Zaoszczędzono {formatPrice(Math.round(item.savedAmount))}</Text>
-                </View>
-                <View style={styles.historyPriceWrap}>
-                  <Text style={styles.historyPrice}>{formatPrice(item.totalPrice)}</Text>
-                  <View style={styles.collectedBadge}>
-                    <Text style={styles.collectedBadgeText}>
-                      {STATUS_LABELS[item.status] || item.status}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-            ))}
-          </View>
-        </View>
-
-        {/* Налаштування додатку */}
-        <View style={styles.sectionWrap}>
-          <Text style={styles.sectionHeaderTitle}>USTAWIENIA I POMOC</Text>
-          <View style={styles.settingsMenu}>
-            <TouchableOpacity style={styles.menuRow}>
-              <View style={styles.menuIconWrap}>
-                <Ionicons name="notifications-outline" size={20} color="#006253" />
-              </View>
-              <Text style={styles.menuText}>Powiadomienia o nowych paczkach</Text>
-              <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.menuRow}>
-              <View style={styles.menuIconWrap}>
-                <Ionicons name="location-outline" size={20} color="#006253" />
-              </View>
-              <Text style={styles.menuText}>Moje zapisane adresy</Text>
-              <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.menuRow}>
-              <View style={styles.menuIconWrap}>
-                <Ionicons name="card-outline" size={20} color="#006253" />
-              </View>
-              <Text style={styles.menuText}>Metody płatności (Apple Pay / karty)</Text>
-              <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.menuRow}>
-              <View style={styles.menuIconWrap}>
-                <Ionicons name="storefront-outline" size={20} color="#006253" />
-              </View>
-              <Text style={[styles.menuText, { color: '#006253', fontWeight: '700' }]}>
-                Zostań partnerem Too Good To Go
-              </Text>
-              <Ionicons name="chevron-forward" size={16} color="#006253" />
-            </TouchableOpacity>
-
-            <TouchableOpacity style={[styles.menuRow, { borderBottomWidth: 0 }]}>
-              <View style={styles.menuIconWrap}>
-                <Ionicons name="help-buoy-outline" size={20} color="#006253" />
-              </View>
-              <Text style={styles.menuText}>Pomoc i FAQ</Text>
-              <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        <TouchableOpacity
-          onPress={logout}
-          style={{
-            marginHorizontal: 20,
-            height: 48,
-            borderRadius: 14,
-            borderWidth: 1,
-            borderColor: '#FCA5A5',
-            backgroundColor: '#FFFFFF',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
+        {/* Налаштування і допомога */}
+        <View
+          style={styles.settingsSection}
+          onLayout={(e) => setSettingsY(e.nativeEvent.layout.y)}
         >
-          <Text style={{ color: '#DC2626', fontWeight: '800', fontSize: 14 }}>Wyloguj się</Text>
-        </TouchableOpacity>
-
-        <View style={styles.appFooter}>
-          <Text style={styles.footerVersion}>Too Good To Go Wrocław Clone v1.0.0</Text>
-          <Text style={styles.footerSub}>Zrobione z miłości do planety i pysznego jedzenia 🌱</Text>
+          <Text style={type.sectionTitle}>{t('profile.settingsTitle')}</Text>
+          <View style={styles.settingsMenu}>
+            <LanguageRow />
+            <MenuRow icon="notifications-outline" text={t('profile.menu.notifications')} />
+            <MenuRow icon="location-outline" text={t('profile.menu.addresses')} />
+            <MenuRow icon="card-outline" text={t('profile.menu.payments')} />
+            <MenuRow icon="help-buoy-outline" text={t('profile.menu.help')} />
+            <MenuRow icon="log-out-outline" text={t('profile.menu.logout')} danger last onPress={logout} />
+          </View>
         </View>
+
+        <Text style={styles.footer}>{user?.email}</Text>
 
         <View style={{ height: 100 }} />
       </ScrollView>
@@ -213,276 +182,348 @@ export default function ProfileScreen() {
   );
 }
 
+// Фото для банера (локальний файл; лише для навчального демо, не для публікації)
+const VOUCHER_PHOTO = require('../../assets/voucher.jpg');
+
+/** Банер «Unlock a voucher»: запрошення друга через системне меню «Поділитися». */
+function VoucherBanner() {
+  const t = useT();
+  const invite = async () => {
+    try {
+      await Share.share({ message: t('profile.voucher.share') });
+    } catch {
+      // web без navigator.share або користувач закрив меню — нічого не робимо
+    }
+  };
+  return (
+    <TouchableOpacity
+      style={styles.voucherCard}
+      activeOpacity={0.9}
+      onPress={invite}
+      accessibilityRole="button"
+      accessibilityLabel={t('profile.voucher.title')}
+    >
+      <Image source={VOUCHER_PHOTO} style={styles.voucherPhoto} resizeMode="cover" />
+      {/* М'який перехід від «неба» до фото */}
+      <View style={styles.voucherFade} pointerEvents="none" />
+      <View style={styles.voucherContent}>
+        <View style={styles.voucherPill}>
+          <Text style={styles.voucherPillText}>{t('profile.voucher.pill')}</Text>
+        </View>
+        <Text style={styles.voucherTitle}>{t('profile.voucher.title')}</Text>
+        <Text style={styles.voucherBody}>{t('profile.voucher.body')}</Text>
+      </View>
+      <TouchableOpacity
+        style={styles.voucherArrow}
+        activeOpacity={0.8}
+        onPress={invite}
+        accessibilityLabel={t('profile.voucher.pill')}
+      >
+        <Ionicons name="arrow-forward" size={22} color={colors.black} />
+      </TouchableOpacity>
+    </TouchableOpacity>
+  );
+}
+
+function StatTile({ value, label }: { value: string; label: string }) {
+  return (
+    <View style={styles.statTile}>
+      <Text style={type.statNumber} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Text>
+      <Text style={type.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+function OrderCard({ item, onPress }: { item: OrderHistoryItem; onPress: () => void }) {
+  const fmt = useFormat();
+  return (
+    <TouchableOpacity style={styles.orderCard} activeOpacity={0.8} onPress={onPress} accessibilityRole="button">
+      <View style={styles.cardRow}>
+        <StoreAvatar name={item.store.name} logoUrl={item.store.logoUrl} size={layout.avatarMd} />
+        <View style={styles.orderInfo}>
+          <Text style={type.cardTitle} numberOfLines={1}>
+            {item.store.name}
+          </Text>
+          <Text style={[type.cardBody, styles.orderLine, { color: colors.grey }]}>
+            {fmt.status(item.status)} {fmt.date(item.collectedAt ?? item.createdAt)}
+          </Text>
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+/** Рядок мови: показує поточну мову, а під ним два варіанти (працює і на web, без Alert). */
+function LanguageRow() {
+  const { lang, setLang, t } = useLang();
+  return (
+    <View style={styles.langRow}>
+      <View style={styles.langHeader}>
+        <View style={styles.menuIconWrap}>
+          <Ionicons name="language-outline" size={20} color={colors.teal} />
+        </View>
+        <Text style={styles.menuText}>{t('settings.language')}</Text>
+        <Text style={type.secondary}>{t(`lang.${lang}`)}</Text>
+      </View>
+      <View style={styles.langOptions}>
+        {LANGS.map((l: Lang) => (
+          <TouchableOpacity
+            key={l}
+            style={[styles.langOption, l === lang && styles.langOptionActive]}
+            onPress={() => setLang(l)}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityState={{ selected: l === lang }}
+          >
+            <Text style={[type.bodyMedium, l === lang && { color: colors.white }]}>{t(`lang.${l}`)}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function MenuRow({
+  icon,
+  text,
+  danger,
+  last,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  text: string;
+  danger?: boolean;
+  last?: boolean;
+  onPress?: () => void;
+}) {
+  const color = danger ? colors.danger : colors.teal;
+  return (
+    <TouchableOpacity
+      style={[styles.menuRow, last && { borderBottomWidth: 0 }]}
+      onPress={onPress}
+      activeOpacity={0.7}
+    >
+      <View style={[styles.menuIconWrap, danger && { backgroundColor: colors.tile }]}>
+        <Ionicons name={icon} size={20} color={color} />
+      </View>
+      <Text numberOfLines={1} style={[styles.menuText, danger && { color: colors.danger, fontFamily: fonts.bold }]}>
+        {text}
+      </Text>
+      {!danger && <Ionicons name="chevron-forward" size={16} color={colors.grey} />}
+    </TouchableOpacity>
+  );
+}
+
+const VOUCHER_GREEN = '#0E3B2E';
+const VOUCHER_SKY = '#DBE9F0';
+const VOUCHER_SKY_LIGHT = '#E4EFF1';
+
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.pageBg,
     paddingTop: Platform.OS === 'android' ? 24 : 0,
   },
   scroll: {
-    paddingTop: 12,
+    paddingTop: 16,
+    paddingHorizontal: layout.screenPadding,
   },
-  userCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    marginHorizontal: 20,
-    marginBottom: 14,
-    padding: 16,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: '#F0F2F1',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  avatarWrap: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#006253',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#FFFFFF',
-  },
-  userInfo: {
-    marginLeft: 14,
-    flex: 1,
-  },
-  userName: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#111827',
-  },
-  userEmail: {
-    fontSize: 12,
-    color: '#6B7280',
-    marginTop: 1,
-  },
-  ecoBadge: {
-    backgroundColor: '#E6F0ED',
-    alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    marginTop: 6,
-  },
-  ecoBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#006253',
-  },
-  activeOrderBanner: {
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#D1FAE5',
-    marginHorizontal: 20,
-    marginBottom: 14,
+    marginBottom: 20,
+  },
+  greeting: {
+    ...type.greeting,
+    flex: 1,
+    marginRight: 12,
+  },
+  gearButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.gearBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 30,
+  },
+  statTile: {
+    // Ширина за вмістом + рівний розподіл решти: «zaoszczędzono» (16pt) не влазить у 1/3 ширини 375pt
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 'auto',
+    minHeight: 56,
+    ...tileStyle,
     padding: 12,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: '#10B981',
-  },
-  activeDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#006253',
-  },
-  activeBannerTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#004D3C',
-  },
-  activeBannerSub: {
-    fontSize: 11,
-    color: '#065F46',
-    marginTop: 1,
-  },
-  sectionWrap: {
-    marginHorizontal: 20,
-    marginBottom: 18,
-  },
-  sectionHeaderTitle: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#6B7280',
-    letterSpacing: 0.8,
-    marginBottom: 8,
-    marginLeft: 4,
+    alignItems: 'flex-start',
   },
   sectionTitleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
-    marginHorizontal: 4,
+    marginBottom: 14,
   },
-  historyCount: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#006253',
+  orderCard: {
+    ...cardStyle,
+    padding: layout.cardPadding,
+    marginBottom: 14,
   },
-  impactCard: {
-    backgroundColor: '#006253',
-    borderRadius: 22,
-    padding: 18,
-    shadowColor: '#006253',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 4,
+  pendingCard: {
+    marginTop: 14, // місце під бейдж, що виступає над карткою
   },
-  impactIntro: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#D1FAE5',
-    marginBottom: 16,
-    textAlign: 'center',
+  badge: {
+    ...pillOutline,
+    position: 'absolute',
+    top: -14,
+    left: 16,
+    backgroundColor: colors.white,
   },
-  impactMetricsRow: {
+  cardRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 16,
-    paddingVertical: 12,
-    paddingHorizontal: 6,
   },
-  metricItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  metricEmoji: {
-    fontSize: 18,
-    marginBottom: 2,
-  },
-  metricNumber: {
-    fontSize: 17,
-    fontWeight: '900',
-    color: '#FFFFFF',
-  },
-  metricLabel: {
-    fontSize: 10,
-    color: '#A7F3D0',
-    fontWeight: '600',
-    marginTop: 2,
-    textAlign: 'center',
-  },
-  metricDivider: {
-    width: 1,
-    height: 36,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-  },
-  historyList: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#F0F2F1',
-  },
-  historyItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
-  },
-  historyLogo: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-  },
-  historyDetails: {
+  orderInfo: {
     flex: 1,
     marginLeft: 12,
-    paddingRight: 6,
   },
-  historyStoreName: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#111827',
+  orderLine: {
+    marginTop: 2,
   },
-  historyBagTitle: {
-    fontSize: 11,
-    color: '#4B5563',
-    marginTop: 1,
+  collectButton: {
+    height: 40,
+    borderRadius: layout.pillRadius,
+    backgroundColor: colors.teal,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
   },
-  historyDate: {
-    fontSize: 10,
-    color: '#9CA3AF',
-    marginTop: 3,
-  },
-  historyPriceWrap: {
-    alignItems: 'flex-end',
-  },
-  historyPrice: {
-    fontSize: 15,
-    fontWeight: '900',
-    color: '#111827',
-  },
-  collectedBadge: {
-    backgroundColor: '#E6F0ED',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    marginTop: 4,
-  },
-  collectedBadgeText: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#006253',
-  },
-  settingsMenu: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+  emptyText: type.secondary,
+  voucherCard: {
+    width: '100%',
+    aspectRatio: 1077 / 1256, // пропорції картки з референсу
+    borderRadius: 24,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#F0F2F1',
+    borderColor: colors.cardBorder,
+    backgroundColor: VOUCHER_SKY,
+    backgroundImage: `linear-gradient(180deg, ${VOUCHER_SKY} 0%, ${VOUCHER_SKY_LIGHT} 33%)`,
+    ...cardShadow,
+    marginTop: 4,
+    marginBottom: 14,
   },
+  voucherPhoto: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%', // інакше web бере ширину файлу і картинка виходить за картку
+    height: '66.8%', // фото 1075×838 заповнює нижні 2/3 картки без обрізання
+  },
+  voucherFade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: '33%',
+    height: 40,
+    backgroundImage: `linear-gradient(180deg, ${VOUCHER_SKY_LIGHT} 0%, rgba(228,239,241,0) 100%)`,
+  },
+  voucherContent: {
+    padding: 20,
+  },
+  voucherPill: {
+    alignSelf: 'flex-start',
+    borderWidth: 1.5,
+    borderColor: VOUCHER_GREEN,
+    borderRadius: 20,
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+  },
+  voucherPillText: {
+    ...font('medium', 13, VOUCHER_GREEN),
+    textTransform: 'uppercase',
+  },
+  voucherTitle: {
+    ...font('bold', 30, VOUCHER_GREEN),
+    textTransform: 'uppercase',
+    letterSpacing: -0.5,
+    lineHeight: 32,
+    marginTop: 14,
+  },
+  voucherBody: {
+    ...font('regular', 15, VOUCHER_GREEN),
+    lineHeight: 21,
+    marginTop: 6,
+  },
+  voucherArrow: {
+    position: 'absolute',
+    right: 15,
+    bottom: 15,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#79E6A8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  settingsSection: {
+    marginTop: 18,
+  },
+  settingsMenu: {
+    marginTop: 14,
+    backgroundColor: colors.white,
+    borderRadius: layout.cardRadius,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+  },
+  langRow: {
+    padding: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.divider,
+  },
+  langHeader: { flexDirection: 'row', alignItems: 'center' },
+  langOptions: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  langOption: {
+    flex: 1,
+    height: 40,
+    borderRadius: layout.pillRadius,
+    backgroundColor: colors.tile,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  langOptionActive: { backgroundColor: colors.teal },
   menuRow: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: colors.divider,
   },
   menuIconWrap: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#E6F0ED',
+    backgroundColor: colors.tile,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
   menuText: {
+    ...type.bodyMedium,
     flex: 1,
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#374151',
   },
-  appFooter: {
-    alignItems: 'center',
-    paddingVertical: 20,
-  },
-  footerVersion: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#9CA3AF',
-  },
-  footerSub: {
-    fontSize: 11,
-    color: '#9CA3AF',
-    marginTop: 2,
+  footer: {
+    ...type.caption,
+    textAlign: 'center',
+    marginTop: 20,
   },
 });

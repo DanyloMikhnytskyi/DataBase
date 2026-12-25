@@ -279,6 +279,9 @@ export function toOrderDto(order: OrderWithDetails, now: Date = new Date()) {
     pickupState,
     pickupStartTime: bag.pickupStartTime,
     pickupEndTime: bag.pickupEndTime,
+    // COLLECTED — кінцевий статус, після нього рядок не змінюється, тому updatedAt = момент видачі.
+    // (Prisma виставляє @updatedAt і в updateMany, тож transition() його вже записує.)
+    collectedAt: order.status === OrderStatus.COLLECTED ? order.updatedAt : null,
     store: {
       id: store.id,
       name: store.name,

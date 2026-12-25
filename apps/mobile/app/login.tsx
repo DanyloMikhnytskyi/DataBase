@@ -11,12 +11,15 @@ import {
   Platform,
 } from 'react-native';
 import { useAuth } from '../src/context/AuthContext';
+import { useT } from '../src/i18n';
+import { colors, font, fontSize, layout, tileStyle, type } from '../src/theme';
 
 const DEMO_EMAIL = 'customer@tgtg.local';
 const DEMO_PASSWORD = 'demo1234';
 
 export default function LoginScreen() {
   const { login } = useAuth();
+  const t = useT();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -24,7 +27,7 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     if (!email.trim() || !password) {
-      setError('Podaj e-mail i hasło');
+      setError(t('login.fillError'));
       return;
     }
     setLoading(true);
@@ -33,7 +36,7 @@ export default function LoginScreen() {
       await login(email, password);
       // Перехід на головний екран робить AuthGate у app/_layout.tsx
     } catch (e: any) {
-      setError(e.message || 'Nie udało się zalogować');
+      setError(e.message || t('login.failed'));
     } finally {
       setLoading(false);
     }
@@ -52,11 +55,12 @@ export default function LoginScreen() {
         style={styles.container}
       >
         <Text style={styles.title}>Too Good To Go</Text>
-        <Text style={styles.subtitle}>Zaloguj się, aby rezerwować paczki niespodzianki</Text>
+        <Text style={styles.subtitle}>{t('login.subtitle')}</Text>
 
         <TextInput
           style={styles.input}
-          placeholder="E-mail"
+          placeholder={t('login.email')}
+          placeholderTextColor={colors.grey}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="email-address"
@@ -65,7 +69,8 @@ export default function LoginScreen() {
         />
         <TextInput
           style={styles.input}
-          placeholder="Hasło"
+          placeholder={t('login.password')}
+          placeholderTextColor={colors.grey}
           secureTextEntry
           autoCapitalize="none"
           value={password}
@@ -80,18 +85,18 @@ export default function LoginScreen() {
           disabled={loading}
         >
           {loading ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <ActivityIndicator color={colors.white} />
           ) : (
-            <Text style={styles.primaryBtnText}>Zaloguj się</Text>
+            <Text style={type.buttonLabel}>{t('login.button')}</Text>
           )}
         </TouchableOpacity>
 
         <View style={styles.demoBox}>
-          <Text style={styles.demoTitle}>Dostęp demo</Text>
-          <Text style={styles.demoText}>E-mail: {DEMO_EMAIL}</Text>
-          <Text style={styles.demoText}>Hasło: {DEMO_PASSWORD}</Text>
+          <Text style={styles.demoTitle}>{t('login.demoTitle')}</Text>
+          <Text style={styles.demoText}>{t('login.demoEmail', { value: DEMO_EMAIL })}</Text>
+          <Text style={styles.demoText}>{t('login.demoPassword', { value: DEMO_PASSWORD })}</Text>
           <TouchableOpacity onPress={fillDemo} style={styles.demoBtn}>
-            <Text style={styles.demoBtnText}>Wypełnij dane demo</Text>
+            <Text style={styles.demoBtnText}>{t('login.demoFill')}</Text>
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -100,54 +105,47 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#F9FAFB' },
-  container: { flex: 1, justifyContent: 'center', padding: 24 },
-  title: { fontSize: 28, fontWeight: '900', color: '#006253', textAlign: 'center' },
+  safeArea: { flex: 1, backgroundColor: colors.pageBg },
+  container: { flex: 1, justifyContent: 'center', padding: layout.screenPadding },
+  title: { ...type.screenTitle, color: colors.teal, textAlign: 'center' },
   subtitle: {
-    fontSize: 13,
-    color: '#6B7280',
+    ...type.secondary,
     textAlign: 'center',
     marginTop: 4,
     marginBottom: 24,
   },
   input: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    borderRadius: 14,
-    paddingHorizontal: 14,
+    ...tileStyle,
+    paddingHorizontal: layout.cardPadding,
     height: 48,
-    fontSize: 14,
+    ...font('regular', fontSize.body),
     marginBottom: 10,
-    color: '#111827',
   },
-  errorText: { color: '#DC2626', fontSize: 12, marginBottom: 8 },
+  errorText: { ...font('regular', fontSize.secondary, colors.danger), marginBottom: 8 },
   primaryBtn: {
     height: 50,
-    borderRadius: 14,
-    backgroundColor: '#006253',
+    borderRadius: layout.pillRadius,
+    backgroundColor: colors.teal,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 6,
   },
-  primaryBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
   demoBox: {
+    ...tileStyle,
     marginTop: 24,
-    backgroundColor: '#E6F0ED',
-    borderRadius: 14,
-    padding: 14,
+    padding: layout.cardPadding,
   },
-  demoTitle: { fontSize: 12, fontWeight: '800', color: '#006253', marginBottom: 4 },
-  demoText: { fontSize: 12, color: '#374151' },
+  demoTitle: { ...type.bodyBold, color: colors.teal, marginBottom: 4 },
+  demoText: type.secondaryDark,
   demoBtn: {
     alignSelf: 'flex-start',
     marginTop: 10,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 12,
+    backgroundColor: colors.white,
+    paddingHorizontal: 14,
     paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#006253',
+    borderRadius: layout.pillRadius,
+    borderWidth: layout.pillBorder,
+    borderColor: colors.teal,
   },
-  demoBtnText: { fontSize: 12, fontWeight: '700', color: '#006253' },
+  demoBtnText: { ...font('medium', fontSize.secondary, colors.teal) },
 });
