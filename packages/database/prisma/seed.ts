@@ -131,7 +131,7 @@ async function main() {
           {
             id: 'bag_supermarket_lunch',
             title: 'Paczka niespodzianka: Dania gotowe i sałatki',
-            description: 'Zestaw gotowych dań dnia od szefów kuchni, których termin przydatności upływa jutro.',
+            description: 'Uratuj paczkę niespodziankę 📦💚, w której znajdziesz naturalne zapachy do wnętrz 🏠✨. W środku mogą na Ciebie czekać takie rzemieślnicze skarby jak: pachnące świece sojowe 🕯️, aromatyczne olejki eteryczne 🌿💧 oraz odświeżające mgiełki do wnętrz 🌬️. Wnieś do swojego domu kojącą atmosferę natury! 🌟',
             originalPrice: 60.0,
             discountedPrice: 20.0,
             quantityAvailable: 6,
@@ -200,20 +200,20 @@ async function main() {
   });
 
   // Заклад, з якого демо-клієнт має оплачене замовлення (обране одночасно).
-  // Вікно видачі — сьогодні 13:00–22:30 за часом Варшави.
-  const sushiPickupStart = warsawToday(13, 0);
-  const sushiPickupEnd = warsawToday(22, 30);
+  // Вікно видачі — сьогодні 15:00–21:00 за часом Варшави.
+  const sushiPickupStart = warsawToday(15, 0);
+  const sushiPickupEnd = warsawToday(21, 0);
 
   const store4 = await prisma.store.create({
     data: {
       id: 'str_sushi_1',
-      name: 'Sushi HUB - Sokolnicza',
+      name: 'Pan Precel Express - Plac Grunwaldzki',
       description:
-        'Sushi bar przy Sokolniczej. Jeśli nie możesz nas znaleźć - zadzwoń proszę pod numer 790 307 309. ' +
-        'Czas odbioru paczki może być nieco wydłużony, prosimy o cierpliwość 😊',
-      logoUrl: '/stores/sushihub.png',
+        'W paczce-niespodziance od Pana Precla znajdziesz precle w różnych odsłonach – klasyczne, słodkie oraz nadziewane, zarówno na słodko, jak i wytrawnie. Dziękujemy za uratowanie naszych precli i za wspieranie walki z marnowaniem jedzenia!"🌍💚' ,
+        
+      logoUrl: '/stores/panprecel.png',
       coverUrl: 'https://images.unsplash.com/photo-1553621042-f6e147245754?auto=format&fit=crop&w=1000&q=80',
-      address: 'Sokolnicza 7/17, 53-671 Wrocław',
+      address: 'plac Grunwaldzki 22, 50-363 Wrocław, Poland',
       latitude: 51.1135,
       longitude: 17.0205,
       rating: 4.9,
@@ -224,12 +224,12 @@ async function main() {
           {
             // Було 5 пакетів, один уже видано демо-клієнту -> залишок 4
             id: 'bag_sushi_philadelphia',
-            title: 'Zestaw Philadelphia 26 szt.',
+            title: 'Paczka Niespodzianka 50 ',
             description:
               'Philadelphia łosoś lub tuńczyk surowy 8 szt., Philadelphia łosoś lub tuńczyk grillowany 8 szt., ' +
               'futomak Philadelphia łosoś lub tuńczyk 10 szt.',
-            originalPrice: 225.0,
-            discountedPrice: 74.3,
+            originalPrice: 50.0,
+            discountedPrice: 25.0,
             quantityAvailable: 4,
             pickupStartTime: sushiPickupStart,
             pickupEndTime: sushiPickupEnd,
@@ -312,7 +312,7 @@ async function main() {
   const sushiOrderedAt = new Date(
     Math.min(sushiPickupStart.getTime() + 30 * 60 * 1000, now.getTime() - 5 * 60 * 1000)
   );
-  await createOrder('bag_sushi_philadelphia', 74.3, OrderStatus.PAID, '3CXEASB36XDK0', sushiOrderedAt, PaymentMethod.CARD);
+  await createOrder('bag_sushi_philadelphia', 30.0, OrderStatus.PAID, '3CXEASB36XDK0', sushiOrderedAt, PaymentMethod.CARD);
 
   // 4.2. COLLECTED — історія замовлень (по одному на заклад, у кожному минулий пакет)
   await createOrder('bag_sushi_lunch', 48.7, OrderStatus.COLLECTED, '7KQ2XMH4RT9WB', at(-51), PaymentMethod.CARD, at(-49.5));

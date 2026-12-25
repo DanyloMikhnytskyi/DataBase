@@ -15,10 +15,10 @@ const DEMO_PICKUP_CODE = '3CXEASB36XDK0'; // Sushi HUB, «Zestaw Philadelphia 26
 
 const MINUTE = 60 * 1000;
 
-/** Звичайне вікно 13:00–22:30; якщо зараз поза ним (або майже кінець) — «зараз −30 хв … +3 год». */
+/** Звичайне вікно 15:00–21:00 (як у seed.ts); якщо зараз поза ним (або майже кінець) — «зараз −30 хв … +3 год». */
 export function demoPickupWindow(now: Date): { pickupStartTime: Date; pickupEndTime: Date } {
-  if (now >= warsawToday(13, 0, now) && now <= warsawToday(22, 0, now)) {
-    return { pickupStartTime: warsawToday(13, 0, now), pickupEndTime: warsawToday(22, 30, now) };
+  if (now >= warsawToday(15, 0, now) && now <= warsawToday(20, 30, now)) {
+    return { pickupStartTime: warsawToday(15, 0, now), pickupEndTime: warsawToday(21, 0, now) };
   }
   return {
     pickupStartTime: new Date(now.getTime() - 30 * MINUTE),
